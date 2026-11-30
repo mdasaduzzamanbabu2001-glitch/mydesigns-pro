@@ -88,6 +88,8 @@ let isAutomationRunning = false;
 let currentActiveIndex = 0;
 let currentOriginalName = 'Image';
 let downloadDoneResolver = null;
+let stopRequested = false; // [STOP] set by the Stop button
+function makeStopError() { const e = new Error('Stopped by user'); e.isStop = true; return e; }
 let lastValidWindowSize = [1280, 800];
 let powerBlockerId = null;
 
@@ -1649,6 +1651,7 @@ function sendGalleryFiles() {
     if (!mainWindow || mainWindow.isDestroyed()) return;
     try {
         const outDir = getOutputFolder();
+        const clearedAt = getGalleryClearedAt(); // [CLEAR] hide everything saved before the last "Clear History"
         const files = fs.readdirSync(outDir)
             .filter(name => name.toLowerCase().endsWith('.png'))
             .map(name => {
@@ -1659,6 +1662,7 @@ function sendGalleryFiles() {
                     time: stat.mtimeMs
                 };
             })
+            .filter(item => item.time > clearedAt)
             .sort((a, b) => b.time - a.time)
             .slice(0, 24)
             .map(item => item.url);
@@ -1671,6 +1675,18 @@ function sendGalleryFiles() {
 
 ipcMain.on('refresh-gallery', () => {
     sendGalleryFiles();
+});
+
+// [CLEAR] Hide-only "Clear History": the gallery forgets everything saved up to now.
+// NO file is deleted - the PNGs stay in the output folder / File Explorer. Remembered across restarts.
+const galleryClearFile = () => path.join(app.getPath('userData'), 'gallery-cleared.json');
+function getGalleryClearedAt() {
+    try { return Number(JSON.parse(fs.readFileSync(galleryClearFile(), 'utf8')).clearedAt) || 0; } catch (e) { return 0; }
+}
+ipcMain.on('clear-gallery', (event) => {
+    let ok = true;
+    try { fs.writeFileSync(galleryClearFile(), JSON.stringify({ clearedAt: Date.now() })); } catch (e) { ok = false; }
+    try { event.sender.send('gallery-cleared', { count: ok ? 1 : 0 }); } catch (e) {}
 });
 
 // ==========================================================
@@ -1780,6 +1796,18 @@ async function getPixelcutElement(type) {
 // 🚀 মূল ব্যাচ অটোমেশন প্রসেস (MINIMIZE-PROOF + AUTO-RETRY PER FILE!)
 // ==========================================================
 async function runBatchAutomation(event, incomingData) {
+    // [STOP] stop-aware wait: every wait() inside this function aborts quickly when Stop is pressed
+    const wait = async (ms) => {
+        const end = Date.now() + ms;
+        for (;;) {
+            if (stopRequested) throw makeStopError();
+            const left = end - Date.now();
+            if (left <= 0) return;
+            await new Promise(r => setTimeout(r, Math.min(left, 150)));
+        }
+    };
+    stopRequested = false;
+    let stopped = false;
     const filesArray = Array.isArray(incomingData) ? incomingData : (incomingData.files || [incomingData]);
     const customApiKey = (!Array.isArray(incomingData) && incomingData.apiKey) ? incomingData.apiKey : '';
 
@@ -1795,12 +1823,13 @@ async function runBatchAutomation(event, incomingData) {
     const aiTitlesMap = new Map();
     (async () => {
         for (let idx = 0; idx < filesArray.length; idx++) {
+            if (stopRequested) break;
             const fObj = filesArray[idx];
             const t = await generateAiTitleNode(fObj.data, customApiKey);
             aiTitlesMap.set(idx, t);
             await wait(350);
         }
-    })();
+    })().catch(() => {});
 
     try {
         for (let i = 0; i < filesArray.length; i++) {
@@ -1932,7 +1961,7 @@ async function runBatchAutomation(event, incomingData) {
                     const downloadPromise = new Promise((resolve) => {
                         downloadDoneResolver = resolve;
                         setTimeout(() => {
-                            if (downloadDoneResolver) {
+                            if (downloadDoneResolver === resolve) {
                                 downloadDoneResolver({ state: 'timeout', filePath: null });
                                 downloadDoneResolver = null;
                             }
@@ -2000,6 +2029,7 @@ async function runBatchAutomation(event, incomingData) {
                     }
 
                 } catch (err) {
+                    if (stopRequested || (err && err.isStop)) throw makeStopError(); // [STOP] never retry after Stop
                     console.error(`Attempt ${fileTry} error at ${fileLabel}: ${err.message}`);
                     if (fileTry === 3) {
                         sendProgress(100, `${fileLabel} ❌ ${err.message}`, i, false);
@@ -2008,9 +2038,19 @@ async function runBatchAutomation(event, incomingData) {
                 }
             }
         }
+    } catch (err) {
+        if (err && err.isStop) stopped = true; else throw err;
     } finally {
         isAutomationRunning = false;
+        downloadDoneResolver = null;
         detachDebuggerSafely();
+    }
+
+    if (stopped) {
+        stopRequested = false;
+        sendGalleryFiles();
+        sendStatus("❌ Process stopped. Images finished before stopping are already saved.");
+        return;
     }
 
     sendGalleryFiles();
@@ -2019,3 +2059,15 @@ async function runBatchAutomation(event, incomingData) {
 
 ipcMain.on('start-automation', (event, data) => runBatchAutomation(event, data));
 ipcMain.on('start-batch-automation', (event, data) => runBatchAutomation(event, data));
+
+// [STOP] Stop / terminate the running single or batch process
+ipcMain.on('stop-automation', (event) => {
+    if (!isAutomationRunning || stopRequested) return;
+    stopRequested = true;
+    try { event.sender.send('progress-update', { text: '⏹ Stopping, please wait...', activeIndex: -1 }); } catch (e) {}
+    try { if (view && view.webContents) view.webContents.stop(); } catch (e) {}   // cancel page loading
+    if (downloadDoneResolver) {                                                    // release a waiting download
+        try { downloadDoneResolver({ state: 'cancelled', filePath: null }); } catch (e) {}
+        downloadDoneResolver = null;
+    }
+});

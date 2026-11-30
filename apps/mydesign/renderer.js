@@ -1,6 +1,7 @@
 const selectFileBtn = document.getElementById('selectFileBtn');
 const fileInput = document.getElementById('fileInput');
 const startBtn = document.getElementById('startBtn');
+const stopBtn = document.getElementById('stopBtn');
 const clearAllBtn = document.getElementById('clearAllBtn');
 const toggleViewBtn = document.getElementById('toggleViewBtn');
 const toggleViewLabel = document.getElementById('toggleViewLabel');
@@ -578,6 +579,7 @@ function startProcessMode(title, isVectorize) {
   hudMainWorkspace.classList.add('active');
   hudMainWorkspace.classList.remove('history-only');
   progressWrapper.style.display = 'block';
+  if (stopBtn) { stopBtn.disabled = false; stopBtn.style.display = 'inline-flex'; stopBtn.querySelector('span').textContent = 'Stop Process'; }
   progressBar.style.width = '0%';
   percentText.textContent = '0%';
   progressText.textContent = title;
@@ -592,6 +594,14 @@ function startProcessMode(title, isVectorize) {
   }
 
   setWebsiteViewMode(true);
+}
+
+if (stopBtn) {
+  stopBtn.addEventListener('click', () => {
+    stopBtn.disabled = true;
+    stopBtn.querySelector('span').textContent = 'Stopping...';
+    window.api.stopTask();
+  });
 }
 
 startBtn.addEventListener('click', () => {
@@ -664,6 +674,7 @@ window.api.onStatusUpdate((message) => {
   const isSuccess = /completed|saved|cleaned|success/i.test(message) || message.includes('✅');
 
   if (isSuccess || isError) {
+    if (stopBtn) stopBtn.style.display = 'none';
     progressText.textContent = message;
     progressText.style.color = isError ? '#ef4444' : 'var(--brand-blue)';
 

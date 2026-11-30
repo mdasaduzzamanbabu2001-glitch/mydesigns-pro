@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('api', {
     toggleView: (show) => ipcRenderer.send('toggle-view', show),
     refreshGallery: () => ipcRenderer.send('refresh-gallery'),
     startReset: () => ipcRenderer.send('start-reset'),
+    stopTask: () => ipcRenderer.send('stop-automation'),
     switchSection: (name) => ipcRenderer.send('suite-switch', name),
 
     onGalleryData: (callback) => {

@@ -1,7 +1,7 @@
 {
   "name": "pro-tool-suite",
   "productName": "Pro Tool Suite",
-  "version": "1.3.0",
+  "version": "1.3.2",
   "description": "Pixelcut Pro + MyDesigns Pro in one app",
   "author": "Md Asaduzzaman Babu",
   "main": "main.js",
@@ -50,6 +50,6 @@
     "electron": "^30.0.0",
     "electron-builder": "^26.18.0"
   },
-  "updateNotes": "Pixelcut Studio + MyDesigns Studio are now merged into one app (Pro Tool Suite) with instant online auto-update.",
+  "updateNotes": "Clear History now only hides gallery images (files are never deleted). Stop Process added for Pixelcut and MyDesigns.",
   "updateRepoUrl": "https://raw.githubusercontent.com/mdasaduzzamanbabu2001-glitch/pixelcut-pro/main"
 }

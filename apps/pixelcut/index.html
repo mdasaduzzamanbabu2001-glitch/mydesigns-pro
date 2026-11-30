@@ -386,7 +386,7 @@
       color: var(--danger-text);
     }
 
-    #clearHistoryBtn {
+    #clearHistoryBtn, #clearGalleryBtn {
       height: 28px;
       padding: 0 11px;
       border-radius: 9px;
@@ -398,30 +398,30 @@
       color: var(--danger-text);
       white-space: nowrap;
     }
-    #clearHistoryBtn svg {
+    #clearHistoryBtn svg, #clearGalleryBtn svg {
       color: var(--danger-text);
     }
-    #clearHistoryBtn:hover:not(:disabled) {
+    #clearHistoryBtn:hover:not(:disabled), #clearGalleryBtn:hover:not(:disabled) {
       background: #fee2e2;
       border-color: #f87171;
       color: #b91c1c;
     }
-    #clearHistoryBtn:hover:not(:disabled) svg {
+    #clearHistoryBtn:hover:not(:disabled) svg, #clearGalleryBtn:hover:not(:disabled) svg {
       color: #b91c1c;
     }
-    body.dark-theme #clearHistoryBtn:hover:not(:disabled) {
+    body.dark-theme #clearHistoryBtn:hover:not(:disabled), body.dark-theme #clearGalleryBtn:hover:not(:disabled) {
       background: rgba(239, 68, 68, 0.22);
       color: #fca5a5;
     }
-    body.dark-theme #clearHistoryBtn:hover:not(:disabled) svg {
+    body.dark-theme #clearHistoryBtn:hover:not(:disabled) svg, body.dark-theme #clearGalleryBtn:hover:not(:disabled) svg {
       color: #fca5a5;
     }
-    #clearHistoryBtn:disabled {
+    #clearHistoryBtn:disabled, #clearGalleryBtn:disabled {
       background: var(--btn-disabled-bg);
       border-color: var(--btn-disabled-border);
       color: var(--btn-disabled-text);
     }
-    #clearHistoryBtn:disabled svg {
+    #clearHistoryBtn:disabled svg, #clearGalleryBtn:disabled svg {
       color: var(--btn-disabled-text);
     }
 
@@ -929,6 +929,16 @@
       display: none;
       box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16);
     }
+  
+    /* Stop Process button */
+    #stopBtn {
+      display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; padding: 8px 18px;
+      border: 1px solid rgba(239,68,68,.45); border-radius: 10px; background: rgba(239,68,68,.10);
+      color: #ef4444; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+      transition: background .15s, color .15s;
+    }
+    #stopBtn:hover:not(:disabled) { background: #ef4444; color: #fff; }
+    #stopBtn:disabled { opacity: .6; cursor: default; }
   </style>
 </head>
 <body>
@@ -1015,6 +1025,10 @@
         <div class="progress-bar-container">
           <div class="progress-bar" id="progressBar"></div>
         </div>
+        <button id="stopBtn" type="button">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+          <span>Stop Process</span>
+        </button>
       </div>
     </div>
 
@@ -1053,6 +1067,15 @@
           </svg>
           <span>Processed Output Gallery</span>
         </h3>
+        <div style="display:flex;align-items:center;gap:8px;">
+        <button type="button" id="clearGalleryBtn" title="Hide all images from this gallery (files are NOT deleted)">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 6h18"/>
+            <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/>
+            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+          </svg>
+          <span>Clear History</span>
+        </button>
         <button id="refreshGalleryBtn">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
@@ -1062,6 +1085,7 @@
           </svg>
           <span>Refresh</span>
         </button>
+        </div>
       </div>
       <div class="gallery-grid" id="galleryGrid">
         <p style="font-size: 12px; color: var(--text-muted); text-align: center; width: 100%; grid-column: 1 / -1; margin: 20px 0;">

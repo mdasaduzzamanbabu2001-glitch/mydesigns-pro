@@ -61,6 +61,9 @@ const firefoxFallbackPopupIds = new Set();
 let autoUpdateTimer = null, isCheckingUpdate = false, lastCheckedSha = null, lastAutoPromptedVersion = null, cachedSubfolderPrefix = '';
 
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
+const sleepRaw = wait; // [STOP] plain sleep that is NOT interrupted by Stop
+let stopRequested = false; // [STOP] set by the Stop button
+function makeStopError() { const e = new Error('Stopped by user'); e.isStop = true; return e; }
 const stripEmojis = (str) => String(str || '').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').replace(/\s{2,}/g, ' ').trim();
 
 const FINAL_DESIGNS_FOLDER = path.join(os.homedir(), 'Desktop', 'Final_Designs');
@@ -1362,6 +1365,18 @@ async function runBatchAutomation(event, incomingData) {
         return;
     }
 
+    // [STOP] stop-aware wait: every wait() inside this function aborts quickly when Stop is pressed
+    const wait = async (ms) => {
+        const end = Date.now() + ms;
+        for (;;) {
+            if (stopRequested) throw makeStopError();
+            const left = end - Date.now();
+            if (left <= 0) return;
+            await sleepRaw(Math.min(left, 150));
+        }
+    };
+    stopRequested = false;
+    let stopped = false;
     initBrowserView();
     const filesArray = Array.isArray(incomingData) ? incomingData : (incomingData.files || [incomingData]);
     const customApiKey = (!Array.isArray(incomingData) && incomingData.apiKey) ? incomingData.apiKey : '';
@@ -1384,25 +1399,26 @@ async function runBatchAutomation(event, incomingData) {
 
     if (!view.webContents.getURL().includes('mydesigns.io/app/designs')) {
         await view.webContents.loadURL('https://mydesigns.io/app/designs');
-        await wait(1000);
+        await sleepRaw(1000);
     }
 
     const aiTitlesMap = new Map();
     (async () => {
         for (let idx = 0; idx < filesArray.length; idx++) {
-            while (isBatchStillActive && idx > currentBatchIndex + 2) await wait(500);
-            if (!isBatchStillActive) break;
+            while (isBatchStillActive && !stopRequested && idx > currentBatchIndex + 2) await sleepRaw(500);
+            if (!isBatchStillActive || stopRequested) break;
             try {
                 const t = await generateAiTitleNode(filesArray[idx].data, customApiKey);
                 aiTitlesMap.set(idx, t);
                 sendProgress(undefined, undefined, idx === currentBatchIndex ? idx : -1, false, `[${idx + 1}/${filesArray.length}] ${t}`);
             } catch (e) {}
-            await wait(250);
+            await sleepRaw(250);
         }
     })();
 
     try {
         for (let i = 0; i < filesArray.length; i++) {
+            if (stopRequested) throw makeStopError(); // [STOP]
             currentBatchIndex = i;
             const fileObj = filesArray[i], fileLabel = `[File ${i + 1}/${filesArray.length}]`;
 
@@ -1538,11 +1554,14 @@ async function runBatchAutomation(event, incomingData) {
                 sendProgress(100, `${fileLabel} Saved: ${savedPngName}`, i, true, `Saved: ${savedPngName}`);
                 await wait(200);
             } catch (err) {
+                if (stopRequested || (err && err.isStop)) throw makeStopError(); // [STOP] never continue after Stop
                 console.error(`Failed at ${fileLabel}:`, err.message);
                 sendProgress(100, `${fileLabel} Error: ${err.message}`, i, false);
                 await wait(500);
             }
         }
+    } catch (err) {
+        if (err && err.isStop) stopped = true; else throw err;
     } finally {
         isBatchStillActive = false;
         isAutomationRunning = false;
@@ -1550,7 +1569,26 @@ async function runBatchAutomation(event, incomingData) {
         detachDebuggerSafely();
     }
 
+    if (stopped) {
+        // [STOP] best-effort: remove the half-processed design from the MyDesigns canvas (max 8s)
+        stopRequested = false;
+        isAutomationRunning = true;
+        try { await ensureDebugger(true); await Promise.race([checkAndDeleteIfPresent(), sleepRaw(8000)]); } catch (e) {}
+        isAutomationRunning = false;
+        try { await removeSimpleCursor(); } catch (e) {}
+        detachDebuggerSafely();
+        sendStatus("❌ Process stopped. Designs finished before stopping are already saved.");
+        return;
+    }
     sendStatus("Completed: All batch designs vectorized, background removed, trimmed (300 PPI), and saved to Desktop > Final_Designs.");
 }
 
 ipcMain.on('start-automation', (event, incomingData) => runBatchAutomation(event, incomingData));
+
+// [STOP] Stop / terminate the running single or batch process
+ipcMain.on('stop-automation', (event) => {
+    if (!isAutomationRunning || stopRequested) return;
+    stopRequested = true;
+    try { event.sender.send('progress-update', { text: '⏹ Stopping, please wait...', activeIndex: -1 }); } catch (e) {}
+    try { if (view && view.webContents) view.webContents.stop(); } catch (e) {}   // cancel page loading
+});

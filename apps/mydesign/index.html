@@ -1131,6 +1131,17 @@
         <div class="progress-bar-container">
           <div class="progress-bar" id="progressBar"></div>
         </div>
+        <style>
+          #stopBtn { display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; padding: 8px 18px;
+            border: 1px solid rgba(239,68,68,.45); border-radius: 10px; background: rgba(239,68,68,.10);
+            color: #ef4444; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: background .15s, color .15s; }
+          #stopBtn:hover:not(:disabled) { background: #ef4444; color: #fff; }
+          #stopBtn:disabled { opacity: .6; cursor: default; }
+        </style>
+        <button id="stopBtn" type="button">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+          <span>Stop Process</span>
+        </button>
       </div>
     </div>
 

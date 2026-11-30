@@ -1,6 +1,7 @@
 const selectFileBtn = document.getElementById('selectFileBtn');
 const fileInput = document.getElementById('fileInput');
 const startBtn = document.getElementById('startBtn');
+const stopBtn = document.getElementById('stopBtn');
 const clearAllBtn = document.getElementById('clearAllBtn');
 const toggleViewBtn = document.getElementById('toggleViewBtn');
 const checkUpdateBtn = document.getElementById('checkUpdateBtn');
@@ -15,6 +16,8 @@ const progressBar = document.getElementById('progressBar');
 const percentText = document.getElementById('percentText');
 
 const refreshGalleryBtn = document.getElementById('refreshGalleryBtn');
+const clearGalleryBtn = document.getElementById('clearGalleryBtn');
+let currentGalleryImages = [];
 const galleryGrid = document.getElementById('galleryGrid');
 const galleryContainer = document.getElementById('galleryContainer');
 
@@ -559,7 +562,19 @@ refreshGalleryBtn.addEventListener('click', () => {
     window.api.refreshGallery();
 });
 
+if (clearGalleryBtn) {
+    clearGalleryBtn.addEventListener('click', () => {
+        // hide only - files are NOT deleted from the folder
+        window.api.clearGallery([]);
+    });
+    window.api.onGalleryCleared((res) => {
+        currentGalleryImages = [];
+        galleryGrid.innerHTML = '<p style="font-size: 12px; color: #10b981; text-align: center; grid-column: 1 / -1; margin: 20px 0;">Gallery cleared. Your files are still safe in the output folder.</p>';
+    });
+}
+
 window.api.onGalleryData(async (images) => {
+    currentGalleryImages = Array.isArray(images) ? images.slice() : [];
     galleryGrid.innerHTML = '';
     if (!images || images.length === 0) {
         galleryGrid.innerHTML = '<p style="font-size: 12px; color: var(--text-muted); text-align: center; grid-column: 1 / -1; margin: 20px 0;">No processed transparent PNGs found yet.</p>';
@@ -599,6 +614,7 @@ function startProcessMode(title, isRemoveBg) {
     document.querySelectorAll('.delete-btn').forEach(btn => btn.style.display = 'none');
 
     progressWrapper.style.display = 'block';
+    if (stopBtn) { stopBtn.disabled = false; stopBtn.style.display = 'inline-flex'; stopBtn.querySelector('span').innerText = 'Stop Process'; }
     progressBar.style.width = '0%';
     percentText.innerText = '0%';
     progressText.innerText = stripLeadingEmojis(title);
@@ -611,6 +627,14 @@ function startProcessMode(title, isRemoveBg) {
     } else {
         processingPreviewContainer.style.display = 'none';
     }
+}
+
+if (stopBtn) {
+    stopBtn.addEventListener('click', () => {
+        stopBtn.disabled = true;
+        stopBtn.querySelector('span').innerText = 'Stopping...';
+        window.api.stopTask();
+    });
 }
 
 startBtn.addEventListener('click', () => {
@@ -680,6 +704,7 @@ window.api.onStatusUpdate((message) => {
         const isSuccess = message.includes("✅");
         progressText.innerText = stripLeadingEmojis(message);
         progressText.style.color = isSuccess ? '#10b981' : '#ef4444';
+        if (stopBtn) stopBtn.style.display = 'none';
 
         if (isSuccess) {
             progressBar.style.width = '100%';
