@@ -1,7 +1,7 @@
 {
   "name": "pro-tool-suite",
   "productName": "Pro Tool Suite",
-  "version": "1.3.5",
+  "version": "1.3.4",
   "description": "Pixelcut Pro + MyDesigns Pro in one app",
   "author": "Md Asaduzzaman Babu",
   "main": "main.js",
@@ -51,5 +51,5 @@
     "electron-builder": "^26.18.0"
   },
   "updateNotes": "Instant update popup, \"Update Available\" button stays in the header, and website logins now survive updates and restarts.",
-  "updateRepoUrl": "https://github.com/mdasaduzzamanbabu2001-glitch/mydesigns-pro/main"
+  "updateRepoUrl": "https://raw.githubusercontent.com/mdasaduzzamanbabu2001-glitch/pixelcut-pro/main"
 }
