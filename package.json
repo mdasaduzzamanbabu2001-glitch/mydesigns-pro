@@ -2,7 +2,7 @@
   "name": "pro-tool-suite",
   "productName": "Pro Tool Suite",
   "version": "1.3.3",
-  "description": "Add Clear History Button",
+  "description": "Pixelcut Pro + MyDesigns Pro in one app",
   "author": "Md Asaduzzaman Babu",
   "main": "main.js",
   "scripts": {
@@ -50,6 +50,6 @@
     "electron": "^30.0.0",
     "electron-builder": "^26.18.0"
   },
-  "updateNotes": "Clear History now only hides gallery images (files are never deleted). Stop Process added for Pixelcut and MyDesigns.",
+  "updateNotes": "Update popup now matches the app theme. Stop Process + safe Clear History included.",
   "updateRepoUrl": "https://raw.githubusercontent.com/mdasaduzzamanbabu2001-glitch/pixelcut-pro/main"
 }

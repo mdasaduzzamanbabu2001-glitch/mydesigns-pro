@@ -6,7 +6,7 @@
  * them from the same GitHub repo, then starts the merged app. The same code keeps the suite
  * updated afterwards (checks the repo's package.json version). */
 'use strict';
-const { app, dialog, BrowserWindow } = require('electron');
+const { app, dialog, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const https = require('https');
@@ -144,28 +144,51 @@ async function firstRunSetup() {
 }
 
 // ---------- online update (suite already installed) ----------
+// The update popup is the app's OWN themed modal (same as the old standalone apps):
+// we only send 'update-available' / 'update-status' to the visible section window.
 let promptedVersion = null, updating = false;
-async function checkForUpdate() {
+function targetContents(preferred) {
+    if (preferred && !preferred.isDestroyed()) return [preferred];
+    const wins = BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
+    const visible = wins.filter((w) => w.isVisible());
+    return (visible.length ? visible : wins).map((w) => w.webContents);
+}
+function notify(channel, payload, preferred) {
+    for (const wc of targetContents(preferred)) { try { wc.send(channel, payload); } catch (e) {} }
+}
+async function checkForUpdate(isManual, preferred) {
     if (updating) return;
     try {
         const remote = JSON.parse((await fetchRepoFile('package.json')).toString('utf8'));
         const local = localPkg();
-        if (!isNewer(local.version, remote.version) || promptedVersion === remote.version) return;
-        promptedVersion = remote.version;
-        const parent = BrowserWindow.getAllWindows().find((w) => w.isVisible()) || undefined;
-        const { response } = await dialog.showMessageBox(parent, {
-            type: 'info', buttons: ['Update now', 'Later'], defaultId: 0, cancelId: 1,
-            title: 'Pro Tool Suite update',
-            message: 'New version v' + remote.version + ' is available',
-            detail: (remote.updateNotes || 'Improvements and fixes.') + '\n\nThe app will restart. Any running batch will stop, so choose "Later" if one is running.'
-        });
-        if (response !== 0) return;
-        updating = true;
-        await syncAll();
+        if (isNewer(local.version, remote.version)) {
+            if (isManual || promptedVersion !== remote.version) {
+                promptedVersion = remote.version;
+                notify('update-available', {
+                    currentVersion: local.version,
+                    newVersion: remote.version,
+                    notes: remote.updateNotes || ('Version ' + remote.version + ' is now available with latest improvements!')
+                }, preferred);
+            }
+        } else if (isManual) {
+            notify('update-status', { type: 'toast', message: '✅ Your app is up to date! (v' + local.version + ')' }, preferred);
+        }
+    } catch (e) {
+        if (isManual) notify('update-status', { type: 'toast', message: '⚠️ ' + e.message }, preferred);
+    }
+}
+async function performUpdate(preferred) {
+    if (updating) return;
+    updating = true;
+    try {
+        await syncAll((rel, pct) => notify('update-status', { type: 'progress', message: '📥 Syncing files (' + pct + '%)...' }, preferred));
+        notify('update-status', { type: 'progress', message: '✅ Update complete! Restarting app now...' }, preferred);
+        await new Promise((r) => setTimeout(r, 800));
         app.relaunch();
         app.exit(0);
     } catch (e) {
-        updating = false; // silent: never bother colleagues because of a network hiccup
+        updating = false;
+        notify('update-status', { type: 'error', message: '❌ Update failed: ' + e.message }, preferred);
     }
 }
 
@@ -175,9 +198,12 @@ async function checkForUpdate() {
         if (!(await firstRunSetup())) return;
     }
     require('./apps/hub.js'); // starts the merged app
+    // the sections' own updaters are switched off in the suite, these handlers do the work
+    ipcMain.on('check-for-update', (e, isManual) => checkForUpdate(Boolean(isManual), e.sender));
+    ipcMain.on('start-live-update', (e) => performUpdate(e.sender));
     app.whenReady().then(() => {
-        setTimeout(checkForUpdate, 15000);
-        setInterval(checkForUpdate, CHECK_EVERY_MS);
+        setTimeout(() => checkForUpdate(false), 15000);
+        setInterval(() => checkForUpdate(false), CHECK_EVERY_MS);
     });
 })();
 

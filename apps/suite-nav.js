@@ -9,7 +9,6 @@
     ':root{--suite-nav-h:' + NAV_H + 'px}',
     'body{box-sizing:border-box!important;padding-top:var(--suite-nav-h)!important}',
     'body.view-active{padding-top:calc(var(--suite-nav-h) + 8px)!important}',
-    '#checkUpdateBtn{display:none!important}', /* standalone self-update is disabled in the suite */
     '#suite-nav{position:fixed;top:0;left:0;right:0;height:var(--suite-nav-h);z-index:2147483000;display:flex;align-items:center;gap:8px;padding:0 14px;box-sizing:border-box;background:linear-gradient(180deg,#0b1220,#101b31);border-bottom:1px solid rgba(148,163,184,.2);font-family:Poppins,"Segoe UI",system-ui,sans-serif;user-select:none;-webkit-user-select:none}',
     '#suite-nav .s-brand{display:flex;align-items:center;gap:9px;padding-right:14px;margin-right:6px;border-right:1px solid rgba(148,163,184,.22)}',
     '#suite-nav .s-logo{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,#3390ec,#6366f1 60%,#38bdf8);box-shadow:0 4px 12px rgba(51,144,236,.35)}',
