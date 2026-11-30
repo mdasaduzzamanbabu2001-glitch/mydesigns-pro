@@ -51,5 +51,5 @@
     "electron-builder": "^26.18.0"
   },
   "updateNotes": "Instant update popup, \"Update Available\" button stays in the header, and website logins now survive updates and restarts.",
-  "updateRepoUrl": "https://raw.githubusercontent.com/mdasaduzzamanbabu2001-glitch/pixelcut-pro/main"
+  "updateRepoUrl": "https://github.com/mdasaduzzamanbabu2001-glitch/mydesigns-pro/main"
 }
