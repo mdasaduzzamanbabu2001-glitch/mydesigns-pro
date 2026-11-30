@@ -327,8 +327,37 @@ if (window.api.onAppVersion) {
     });
 }
 
+(function () {
+    const st = document.createElement('style');
+    st.textContent = '#checkUpdateBtn.update-ready{background:linear-gradient(135deg,#10b981,#059669)!important;color:#fff!important;border-color:transparent!important;animation:updReadyPulse 1.8s ease-in-out infinite}@keyframes updReadyPulse{0%,100%{box-shadow:0 0 0 0 rgba(16,185,129,.55)}50%{box-shadow:0 0 0 7px rgba(16,185,129,0)}}';
+    document.head.appendChild(st);
+})();
+let pendingUpdateInfo = null;
+function markUpdateReady(info) {
+    pendingUpdateInfo = info;
+    if (!checkUpdateBtn) return;
+    checkUpdateBtn.classList.add('update-ready');
+    const s = checkUpdateBtn.querySelector('span');
+    if (s) s.textContent = 'Update Available';
+    checkUpdateBtn.title = 'New version v' + info.newVersion + ' is ready - click to update';
+}
+
+function showUpdateModal(info) {
+    if (isViewVisible) {
+        setWebsiteViewMode(false);
+    }
+    updateVersionPill.innerText = `v${info.currentVersion} → v${info.newVersion}`;
+    updateNotesBox.innerText = stripLeadingEmojis(info.notes) || "New features and bug fixes are ready to install!";
+    updateStatusText.style.display = 'none';
+    confirmUpdateBtn.disabled = false;
+    confirmUpdateBtn.innerHTML = `${SVG_ICONS.bolt}<span>Update &amp; Restart Now</span>`;
+    closeUpdateModalBtn.style.display = 'inline-flex';
+    updateModalOverlay.style.display = 'flex';
+}
+
 if (checkUpdateBtn) {
     checkUpdateBtn.addEventListener('click', () => {
+        if (pendingUpdateInfo) { showUpdateModal(pendingUpdateInfo); return; }
         showToast("Checking online for updates...");
         window.api.checkForUpdate(true);
     });
@@ -336,16 +365,8 @@ if (checkUpdateBtn) {
 
 if (window.api.onUpdateAvailable) {
     window.api.onUpdateAvailable((info) => {
-        if (isViewVisible) {
-            setWebsiteViewMode(false);
-        }
-        updateVersionPill.innerText = `v${info.currentVersion} → v${info.newVersion}`;
-        updateNotesBox.innerText = stripLeadingEmojis(info.notes) || "New features and bug fixes are ready to install!";
-        updateStatusText.style.display = 'none';
-        confirmUpdateBtn.disabled = false;
-        confirmUpdateBtn.innerHTML = `${SVG_ICONS.bolt}<span>Update &amp; Restart Now</span>`;
-        closeUpdateModalBtn.style.display = 'inline-flex';
-        updateModalOverlay.style.display = 'flex';
+        markUpdateReady(info);
+        showUpdateModal(info);
     });
 }
 
@@ -380,6 +401,8 @@ if (window.api.onUpdateStatus) {
             confirmUpdateBtn.disabled = false;
             confirmUpdateBtn.innerHTML = `${SVG_ICONS.refresh}<span>Retry Update</span>`;
             closeUpdateModalBtn.style.display = 'inline-flex';
+        } else if (status.type === 'pending') {
+            markUpdateReady(status.info);
         } else if (status.type === 'toast') {
             showToast(status.message, 4000);
         }

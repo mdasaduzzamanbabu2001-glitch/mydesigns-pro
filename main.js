@@ -6,7 +6,7 @@
  * them from the same GitHub repo, then starts the merged app. The same code keeps the suite
  * updated afterwards (checks the repo's package.json version). */
 'use strict';
-const { app, dialog, BrowserWindow, ipcMain } = require('electron');
+const { app, dialog, BrowserWindow, ipcMain, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const https = require('https');
@@ -14,7 +14,9 @@ const vm = require('vm');
 
 const ROOT = __dirname;
 const DEFAULT_REPO = { owner: 'mdasaduzzamanbabu2001-glitch', repo: 'pixelcut-pro' };
-const CHECK_EVERY_MS = 30 * 60 * 1000;
+const CHECK_EVERY_MS = 5 * 60 * 1000;   // background re-check (first check runs instantly at start)
+const SESSION_PARTITIONS = ['persist:pixelcut_pro', 'persist:mydesigns_pro'];
+const COOKIE_LIFETIME_S = 60 * 60 * 24 * 365;
 
 // Files that make up the suite. 'text' files are syntax-checked before being written.
 const SUITE_FILES = [
@@ -143,10 +145,61 @@ async function firstRunSetup() {
     return true;
 }
 
+// ---------- keep website logins alive (never log out after update / restart) ----------
+// Many sites use "session cookies" (no expiry) which Chromium throws away on quit, and cookies are
+// flushed to disk lazily - an abrupt relaunch loses them. We make session cookies persistent and
+// flush cookies + storage to disk before every quit/relaunch.
+function persistCookie(ses, c) {
+    const host = String(c.domain || '').replace(/^\./, '');
+    const details = {
+        url: (c.secure ? 'https' : 'http') + '://' + host + (c.path || '/'),
+        name: c.name, value: c.value, path: c.path || '/', secure: !!c.secure, httpOnly: !!c.httpOnly,
+        expirationDate: Math.floor(Date.now() / 1000) + COOKIE_LIFETIME_S
+    };
+    if (!c.hostOnly) details.domain = c.domain;
+    if (c.sameSite) details.sameSite = c.sameSite;
+    return ses.cookies.set(details).catch(() => {});
+}
+function keepLoginsAlive() {
+    for (const name of SESSION_PARTITIONS) {
+        try {
+            const ses = session.fromPartition(name);
+            ses.cookies.on('changed', (event, cookie, cause, removed) => {
+                if (!removed && cookie.session) persistCookie(ses, cookie);
+            });
+        } catch (e) {}
+    }
+    setInterval(flushSessions, 60 * 1000);
+}
+async function flushSessions() {
+    for (const name of SESSION_PARTITIONS) {
+        try {
+            const ses = session.fromPartition(name);
+            for (const c of await ses.cookies.get({})) { if (c.session) await persistCookie(ses, c); }
+            await ses.cookies.flushStore();
+            ses.flushStorageData();
+        } catch (e) {}
+    }
+}
+let flushedForQuit = false;
+app.on('before-quit', (e) => {
+    if (flushedForQuit) return;
+    e.preventDefault();
+    flushedForQuit = true;
+    Promise.race([flushSessions(), new Promise((r) => setTimeout(r, 3000))]).finally(() => app.quit());
+});
+
 // ---------- online update (suite already installed) ----------
-// The update popup is the app's OWN themed modal (same as the old standalone apps):
-// we only send 'update-available' / 'update-status' to the visible section window.
-let promptedVersion = null, updating = false;
+// The popup is the app's OWN themed modal. Update found -> modal (once per version) + an
+// "Update Available" button state in every section window, so "Later" never loses the update.
+let modalShownFor = null, updating = false, pendingInfo = null, lastCheckAt = 0, checking = false;
+function sendWhenReady(wc, channel, payload) {
+    try {
+        if (wc.isDestroyed()) return;
+        if (wc.isLoading()) wc.once('did-finish-load', () => { try { wc.send(channel, payload); } catch (e) {} });
+        else wc.send(channel, payload);
+    } catch (e) {}
+}
 function targetContents(preferred) {
     if (preferred && !preferred.isDestroyed()) return [preferred];
     const wins = BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
@@ -154,28 +207,40 @@ function targetContents(preferred) {
     return (visible.length ? visible : wins).map((w) => w.webContents);
 }
 function notify(channel, payload, preferred) {
-    for (const wc of targetContents(preferred)) { try { wc.send(channel, payload); } catch (e) {} }
+    for (const wc of targetContents(preferred)) sendWhenReady(wc, channel, payload);
 }
+function notifyAll(channel, payload) {
+    for (const w of BrowserWindow.getAllWindows()) { if (!w.isDestroyed()) sendWhenReady(w.webContents, channel, payload); }
+}
+app.on('browser-window-created', (e, w) => {   // windows created later (other section) learn about the pending update too
+    w.webContents.on('did-finish-load', () => {
+        if (pendingInfo) { try { w.webContents.send('update-status', { type: 'pending', info: pendingInfo }); } catch (err) {} }
+    });
+});
 async function checkForUpdate(isManual, preferred) {
-    if (updating) return;
+    if (updating || checking) return;
+    checking = true;
+    lastCheckAt = Date.now();
     try {
         const remote = JSON.parse((await fetchRepoFile('package.json')).toString('utf8'));
         const local = localPkg();
         if (isNewer(local.version, remote.version)) {
-            if (isManual || promptedVersion !== remote.version) {
-                promptedVersion = remote.version;
-                notify('update-available', {
-                    currentVersion: local.version,
-                    newVersion: remote.version,
-                    notes: remote.updateNotes || ('Version ' + remote.version + ' is now available with latest improvements!')
-                }, preferred);
+            pendingInfo = {
+                currentVersion: local.version,
+                newVersion: remote.version,
+                notes: remote.updateNotes || ('Version ' + remote.version + ' is now available with latest improvements!')
+            };
+            notifyAll('update-status', { type: 'pending', info: pendingInfo });
+            if (isManual || modalShownFor !== remote.version) {
+                modalShownFor = remote.version;
+                notify('update-available', pendingInfo, preferred);
             }
         } else if (isManual) {
             notify('update-status', { type: 'toast', message: '✅ Your app is up to date! (v' + local.version + ')' }, preferred);
         }
     } catch (e) {
         if (isManual) notify('update-status', { type: 'toast', message: '⚠️ ' + e.message }, preferred);
-    }
+    } finally { checking = false; }
 }
 async function performUpdate(preferred) {
     if (updating) return;
@@ -183,9 +248,11 @@ async function performUpdate(preferred) {
     try {
         await syncAll((rel, pct) => notify('update-status', { type: 'progress', message: '📥 Syncing files (' + pct + '%)...' }, preferred));
         notify('update-status', { type: 'progress', message: '✅ Update complete! Restarting app now...' }, preferred);
-        await new Promise((r) => setTimeout(r, 800));
+        await flushSessions();                 // save logins to disk BEFORE restarting
+        await new Promise((r) => setTimeout(r, 500));
         app.relaunch();
-        app.exit(0);
+        app.quit();                            // graceful quit (flushes storage)
+        setTimeout(() => app.exit(0), 6000);   // safety net
     } catch (e) {
         updating = false;
         notify('update-status', { type: 'error', message: '❌ Update failed: ' + e.message }, preferred);
@@ -197,14 +264,19 @@ async function performUpdate(preferred) {
     if (!suiteInstalled()) {
         if (!(await firstRunSetup())) return;
     }
+    await app.whenReady();
+    keepLoginsAlive();
     require('./apps/hub.js'); // starts the merged app
     // the sections' own updaters are switched off in the suite, these handlers do the work
     ipcMain.on('check-for-update', (e, isManual) => checkForUpdate(Boolean(isManual), e.sender));
     ipcMain.on('start-live-update', (e) => performUpdate(e.sender));
-    app.whenReady().then(() => {
-        setTimeout(() => checkForUpdate(false), 15000);
-        setInterval(() => checkForUpdate(false), CHECK_EVERY_MS);
-    });
+    // INSTANT first check: as soon as the first window exists (no long timer)
+    let tries = 0;
+    const firstCheck = setInterval(() => {
+        if (BrowserWindow.getAllWindows().length > 0 || ++tries > 40) { clearInterval(firstCheck); checkForUpdate(false); }
+    }, 250);
+    setInterval(() => checkForUpdate(false), CHECK_EVERY_MS);
+    app.on('browser-window-focus', () => { if (Date.now() - lastCheckAt > 60 * 1000) checkForUpdate(false); });
 })();
 
-module.exports = { isNewer, checkForUpdate, syncAll, suiteInstalled, _setFetch: (f) => { fetchRepoFile = f; } };
+module.exports = { isNewer, checkForUpdate, performUpdate, flushSessions, syncAll, suiteInstalled, _setFetch: (f) => { fetchRepoFile = f; } };
