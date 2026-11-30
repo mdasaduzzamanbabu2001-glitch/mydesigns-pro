@@ -1,8 +1,8 @@
 {
   "name": "pro-tool-suite",
   "productName": "Pro Tool Suite",
-  "version": "1.3.2",
-  "description": "Pixelcut Pro + MyDesigns Pro in one app",
+  "version": "1.3.3",
+  "description": "Add Clear History Button",
   "author": "Md Asaduzzaman Babu",
   "main": "main.js",
   "scripts": {
