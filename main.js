@@ -6,7 +6,7 @@
  * them from the same GitHub repo, then starts the merged app. The same code keeps the suite
  * updated afterwards (checks the repo's package.json version). */
 'use strict';
-const { app, dialog, BrowserWindow, ipcMain, session } = require('electron');
+const { app, dialog, BrowserWindow, ipcMain, session, safeStorage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const https = require('https');
@@ -31,6 +31,61 @@ const SUITE_FILES = [
 ];
 // Root files the old updaters also sync. main.js is replaced last, package.json (version) very last.
 const ROOT_FILES = [['preload.js', 'text'], ['renderer.js', 'text'], ['index.html', 'text'], ['main.js', 'text'], ['package.json', 'text']];
+
+
+// ---------- LAYER 1: pin the profile folder forever ----------
+// Electron derives the profile ("userData") folder from package.json name/productName. When an old
+// standalone app auto-updated into the suite (or a repo update changed those fields) the folder
+// changed and every login was lost. We remember the folder in a pointer file stored OUTSIDE it and
+// always reuse that exact folder, whatever package.json says.
+function pinUserData() {
+    try {
+        const appData = app.getPath('appData');
+        const pointerFile = path.join(appData, 'ProToolSuite.userdata.json');
+        let chosen = null;
+        try {
+            const j = JSON.parse(fs.readFileSync(pointerFile, 'utf8'));
+            if (j && j.userData && fs.existsSync(j.userData)) chosen = j.userData;
+        } catch (e) {}
+        if (!chosen) {
+            // first run of this logic: keep the profile that already holds logins (current name first, then old standalone names)
+            const names = [app.getName(), 'Pro Tool Suite', 'pro-tool-suite', 'Pixelcut Pro Tool', 'MyDesigns Pro Tool', 'pixelcut-pro', 'mydesigns-pro'];
+            for (const n of [...new Set(names)]) {
+                const d = path.join(appData, n);
+                try { if (fs.statSync(path.join(d, 'Partitions')).isDirectory()) { chosen = d; break; } } catch (e) {}
+            }
+            if (!chosen) chosen = app.getPath('userData');
+            try { fs.writeFileSync(pointerFile, JSON.stringify({ userData: chosen }), 'utf8'); } catch (e) {}
+        }
+        app.setPath('userData', chosen);
+    } catch (e) {}
+}
+pinUserData();
+
+// ---------- LAYER 3: cookie vault (our own backup of the login cookies) ----------
+// Stored outside the profile folder, so even if Chromium's cookie database is lost/reset the logins
+// are restored at the next start. Updated after every cookie change, every minute and on quit/relaunch.
+const VAULT_DIR = () => path.join(app.getPath('appData'), 'ProToolSuite-Vault');
+const vaultFile = (name) => path.join(VAULT_DIR(), 'cookies-' + name.replace(/[^a-z0-9_]/gi, '_') + '.dat');
+function vaultWrite(name, cookies) {
+    try {
+        fs.mkdirSync(VAULT_DIR(), { recursive: true });
+        const json = JSON.stringify(cookies);
+        let out = 'raw:' + json;
+        try { if (safeStorage && safeStorage.isEncryptionAvailable()) out = 'enc:' + safeStorage.encryptString(json).toString('base64'); } catch (e) {}
+        const f = vaultFile(name);
+        fs.writeFileSync(f + '.tmp', out, { mode: 0o600 });
+        fs.renameSync(f + '.tmp', f);
+    } catch (e) {}
+}
+function vaultRead(name) {
+    try {
+        const t = fs.readFileSync(vaultFile(name), 'utf8');
+        if (t.startsWith('enc:')) return JSON.parse(safeStorage.decryptString(Buffer.from(t.slice(4), 'base64')));
+        if (t.startsWith('raw:')) return JSON.parse(t.slice(4));
+    } catch (e) {}
+    return null;
+}
 
 // ---------- helpers ----------
 function localPkg() {
@@ -154,18 +209,44 @@ function persistCookie(ses, c) {
     const details = {
         url: (c.secure ? 'https' : 'http') + '://' + host + (c.path || '/'),
         name: c.name, value: c.value, path: c.path || '/', secure: !!c.secure, httpOnly: !!c.httpOnly,
-        expirationDate: Math.floor(Date.now() / 1000) + COOKIE_LIFETIME_S
+        expirationDate: (c.session || !c.expirationDate) ? Math.floor(Date.now() / 1000) + COOKIE_LIFETIME_S : c.expirationDate
     };
     if (!c.hostOnly) details.domain = c.domain;
     if (c.sameSite) details.sameSite = c.sameSite;
     return ses.cookies.set(details).catch(() => {});
 }
+async function restoreVaults() {
+    for (const name of SESSION_PARTITIONS) {
+        try {
+            const saved = vaultRead(name);
+            if (!saved || !saved.length) continue;
+            const ses = session.fromPartition(name);
+            const key = (c) => c.name + '|' + c.domain + '|' + c.path;
+            const have = new Set((await ses.cookies.get({})).map(key));
+            const now = Date.now() / 1000;
+            for (const c of saved) {
+                if (have.has(key(c))) continue;                       // already there
+                if (!c.session && c.expirationDate && c.expirationDate < now) continue; // really expired
+                await persistCookie(ses, c);
+            }
+            await ses.cookies.flushStore();
+        } catch (e) {}
+    }
+}
+async function backupVaults() {
+    for (const name of SESSION_PARTITIONS) {
+        try { vaultWrite(name, await session.fromPartition(name).cookies.get({})); } catch (e) {}
+    }
+}
 function keepLoginsAlive() {
+    let timer = null;
     for (const name of SESSION_PARTITIONS) {
         try {
             const ses = session.fromPartition(name);
             ses.cookies.on('changed', (event, cookie, cause, removed) => {
                 if (!removed && cookie.session) persistCookie(ses, cookie);
+                clearTimeout(timer);
+                timer = setTimeout(backupVaults, 3000);   // quick backup after any login/logout
             });
         } catch (e) {}
     }
@@ -180,6 +261,7 @@ async function flushSessions() {
             ses.flushStorageData();
         } catch (e) {}
     }
+    await backupVaults();
 }
 let flushedForQuit = false;
 app.on('before-quit', (e) => {
@@ -265,6 +347,7 @@ async function performUpdate(preferred) {
         if (!(await firstRunSetup())) return;
     }
     await app.whenReady();
+    await restoreVaults();   // bring back logins even if Chromium's cookie store was lost
     keepLoginsAlive();
     require('./apps/hub.js'); // starts the merged app
     // the sections' own updaters are switched off in the suite, these handlers do the work
@@ -279,4 +362,4 @@ async function performUpdate(preferred) {
     app.on('browser-window-focus', () => { if (Date.now() - lastCheckAt > 60 * 1000) checkForUpdate(false); });
 })();
 
-module.exports = { isNewer, checkForUpdate, performUpdate, flushSessions, syncAll, suiteInstalled, _setFetch: (f) => { fetchRepoFile = f; } };
+module.exports = { isNewer, checkForUpdate, performUpdate, flushSessions, restoreVaults, backupVaults, pinUserData, syncAll, suiteInstalled, _setFetch: (f) => { fetchRepoFile = f; } };
