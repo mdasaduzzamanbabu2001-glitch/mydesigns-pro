@@ -358,6 +358,7 @@ function renderHistoryView(filter = 'all') {
     const wrapper = document.createElement('div');
     wrapper.className = `thumb-wrapper ${isDone ? 'completed' : 'failed'}`;
     wrapper.title = `${item.name} — ${isDone ? 'Completed' : 'Incomplete'}${item.info ? ` (${item.info})` : ''}`;
+    wrapper.dataset.name = item.name;
 
     const img = document.createElement('img');
     img.src = item.thumb;
@@ -497,6 +498,7 @@ async function processSelectedFiles(filesArray) {
       wrapper.className = 'thumb-wrapper';
       wrapper.id = 'wrapper-' + currentId;
       wrapper.title = file.name;
+      wrapper.dataset.name = file.name;
 
       const img = document.createElement('img');
       img.src = base64;
@@ -729,3 +731,34 @@ window.api.onStatusUpdate((message) => {
 
 // App open holei last batch history bar & saved checkbox gulo show korbe
 loadSavedHistory();
+
+// [COPYNAME] Click a failed (red) thumbnail to copy its file name to the clipboard.
+(function () {
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).catch(() => legacyCopy(text));
+    }
+    return Promise.resolve(legacyCopy(text));
+  }
+  function legacyCopy(text) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); } catch (e) {}
+    ta.remove();
+  }
+  filePreviewBox.addEventListener('click', (e) => {
+    const wrapper = e.target.closest ? e.target.closest('.thumb-wrapper.failed') : null;
+    if (!wrapper) return;
+    const name = wrapper.dataset.name;
+    if (!name) return;
+    copyText(name).then(() => {
+      wrapper.classList.add('copied');
+      setTimeout(() => wrapper.classList.remove('copied'), 1200);
+      showToast('Copied: ' + name);
+    });
+  });
+})();
