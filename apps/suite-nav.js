@@ -14,6 +14,9 @@
     '#suite-nav .s-logo{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,#3390ec,#6366f1 60%,#38bdf8);box-shadow:0 4px 12px rgba(51,144,236,.35)}',
     '#suite-nav .s-name{font-weight:700;font-size:13.5px;color:#e8eefb;letter-spacing:.2px}',
     '#suite-nav .s-name b{color:#7dd3fc;font-weight:700}',
+    '#suite-nav .s-namebox{display:flex;flex-direction:column;justify-content:center;line-height:1.15}',
+    '#suite-nav .s-ver{font-size:10px;font-weight:600;color:#64748b;letter-spacing:.3px}',
+    '#suite-nav .s-ver:empty{display:none}',
     '#suite-nav .s-tab{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 14px;border:1px solid transparent;border-radius:10px;background:transparent;color:#94a3b8;font:600 12.5px Poppins,"Segoe UI",system-ui,sans-serif;cursor:pointer;outline:none;transition:background .15s,color .15s,border-color .15s}',
     '#suite-nav .s-tab:hover{background:rgba(148,163,184,.13);color:#e2e8f0}',
     '#suite-nav .s-tab.active{background:linear-gradient(135deg,rgba(51,144,236,.32),rgba(99,102,241,.26));border-color:rgba(125,211,252,.38);color:#fff;cursor:default}',
@@ -34,11 +37,17 @@
   var nav = document.createElement('div');
   nav.id = 'suite-nav';
   nav.innerHTML =
-    '<div class="s-brand"><span class="s-logo">' + LOGO + '</span><span class="s-name">Pro Tool <b>Suite</b></span></div>' +
+    '<div class="s-brand"><span class="s-logo">' + LOGO + '</span><span class="s-namebox"><span class="s-name">Pro Tool <b>Suite</b></span><span class="s-ver" id="suite-ver"></span></span></div>' +
     '<button class="s-tab" data-target="pixelcut" title="Ctrl+1">' + ICON_PIXELCUT + 'Pixelcut Studio</button>' +
     '<button class="s-tab" data-target="mydesign" title="Ctrl+2">' + ICON_MYDESIGN + 'MyDesigns Studio</button>' +
     '<div class="s-spacer"></div><div class="s-hint">Ctrl+1 Pixelcut &middot; Ctrl+2 MyDesigns</div>';
   document.body.insertBefore(nav, document.body.firstChild);
+
+  /* [SUITEVER] current version = "version" in the ROOT package.json (pushed by main.js on every page load) */
+  var verEl = nav.querySelector('#suite-ver');
+  function setVer(v) { if (verEl && v) verEl.textContent = 'v' + String(v).replace(/^v/i, ''); }
+  setVer(window.__SUITE_VERSION__);
+  window.addEventListener('suite-version', function (e) { setVer(e && e.detail); });
 
   var tabs = nav.querySelectorAll('.s-tab');
   Array.prototype.forEach.call(tabs, function (t) {
