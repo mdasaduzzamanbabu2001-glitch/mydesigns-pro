@@ -294,8 +294,18 @@ function notify(channel, payload, preferred) {
 function notifyAll(channel, payload) {
     for (const w of BrowserWindow.getAllWindows()) { if (!w.isDestroyed()) sendWhenReady(w.webContents, channel, payload); }
 }
+// [SUITEVER] show the ROOT package.json "version" under "Pro Tool Suite" in the top bar (read fresh every time)
+function pushSuiteVersion(wc) {
+    try {
+        if (!wc || wc.isDestroyed() || !/^file:/i.test(wc.getURL())) return;   // only our own pages, never websites
+        const v = String(localPkg().version || '');
+        wc.executeJavaScript('window.__SUITE_VERSION__=' + JSON.stringify(v) + ';window.dispatchEvent(new CustomEvent("suite-version",{detail:' + JSON.stringify(v) + '}));').catch(() => {});
+    } catch (e) {}
+}
+app.on('browser-window-focus', (e, w) => { if (w) pushSuiteVersion(w.webContents); });
 app.on('browser-window-created', (e, w) => {   // windows created later (other section) learn about the pending update too
     w.webContents.on('did-finish-load', () => {
+        pushSuiteVersion(w.webContents);
         if (pendingInfo) { try { w.webContents.send('update-status', { type: 'pending', info: pendingInfo }); } catch (err) {} }
     });
 });
