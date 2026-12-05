@@ -14,9 +14,7 @@ const vm = require('vm');
 
 const ROOT = __dirname;
 const DEFAULT_REPO = { owner: 'mdasaduzzamanbabu2001-glitch', repo: 'pixelcut-pro' };
-const CHECK_EVERY_MS = 30 * 1000;   // background re-check every 30 seconds (the first check runs instantly at start)
-const AUTO_RESTART_WHEN_RUNNING = true;   // true = a new version installs + restarts the app BY ITSELF while it is open (waits for a running batch to finish). false = only the header button
-const RESTART_COUNTDOWN_S = 5;
+const CHECK_EVERY_MS = 5 * 60 * 1000;   // background re-check (first check runs instantly at start)
 const SESSION_PARTITIONS = ['persist:pixelcut_pro', 'persist:mydesigns_pro'];
 const COOKIE_LIFETIME_S = 60 * 60 * 24 * 365;
 
@@ -234,7 +232,7 @@ async function firstRunSetup() {
 // installed BEFORE the window opens (a small "Updating..." screen), then the app restarts by itself.
 // Skipped for developers running `npm start` (app.isPackaged === false) so your working folder is never overwritten.
 const AUTO_UPDATE_AT_START = true;     // set to false to turn the automatic update-at-start OFF
-const AUTO_UPDATE_TIMEOUT_MS = 4000;
+const AUTO_UPDATE_TIMEOUT_MS = 3500;
 function splashHtml(msg, pct) {
     return 'data:text/html;charset=utf-8,' + encodeURIComponent(
         '<body style="margin:0;font-family:Segoe UI,Arial;color:#e8eefb;background:#0b1220;display:flex;flex-direction:column;justify-content:center;height:100vh;padding:0 28px;box-sizing:border-box">' +
@@ -382,34 +380,6 @@ app.on('browser-window-created', (e, w) => {   // windows created later (other s
         if (pendingInfo) { try { w.webContents.send('update-status', { type: 'pending', info: pendingInfo }); } catch (err) {} }
     });
 });
-
-// ---------- AUTO-INSTALL while the app is open (no click) ----------
-// New version found -> short countdown toast -> install -> restart. If a batch / single process is running
-// it waits (checks every 5 s) and installs right after it has finished, so work is never cut in half.
-function isSuiteBusy() {
-    try { return Object.values(global.__suiteBusy || {}).some((f) => { try { return !!f(); } catch (e) { return false; } }); } catch (e) { return false; }
-}
-let autoPlannedFor = null;
-function scheduleAutoInstall(version) {
-    if (!AUTO_RESTART_WHEN_RUNNING || !app.isPackaged || updating || autoPlannedFor === version) return false;
-    autoPlannedFor = version;
-    let toldBusy = false;
-    const attempt = async () => {
-        if (updating) return;
-        if (isSuiteBusy()) {
-            if (!toldBusy) { toldBusy = true; notifyAll('update-status', { type: 'toast', message: '⬇️ Update v' + version + ' found. It installs automatically right after the current process finishes.' }); }
-            return void setTimeout(attempt, 5000);
-        }
-        notifyAll('update-status', { type: 'toast', message: '⬇️ Update v' + version + ' found. Restarting in ' + RESTART_COUNTDOWN_S + ' seconds to install it...' });
-        for (let s = 0; s < RESTART_COUNTDOWN_S; s++) {
-            await new Promise((r) => setTimeout(r, 1000));
-            if (isSuiteBusy()) return void setTimeout(attempt, 5000);       // user started a process during the countdown
-        }
-        performUpdate(undefined, 'auto');
-    };
-    attempt();
-    return true;
-}
 async function checkForUpdate(isManual, preferred) {
     if (updating || checking) return;
     checking = true;
@@ -426,10 +396,8 @@ async function checkForUpdate(isManual, preferred) {
             notifyAll('update-status', { type: 'pending', info: pendingInfo });
             if (isManual) {
                 notify('update-available', pendingInfo, preferred);          // user clicked the Update button -> themed modal
-            } else if (scheduleAutoInstall(remote.version)) {
-                modalShownFor = remote.version;                              // installs by itself (see scheduleAutoInstall)
             } else if (modalShownFor !== remote.version) {
-                modalShownFor = remote.version;                              // auto-install off / dev mode -> quiet toast only
+                modalShownFor = remote.version;                              // background find -> quiet toast only
                 notifyAll('update-status', { type: 'toast', message: '⬇️ Update v' + remote.version + ' is ready. It installs automatically next time you open the app (or click "Update Available").' });
             }
         } else if (isManual) {
@@ -439,16 +407,13 @@ async function checkForUpdate(isManual, preferred) {
         if (isManual) notify('update-status', { type: 'toast', message: '⚠️ ' + e.message }, preferred);
     } finally { checking = false; }
 }
-async function performUpdate(preferred, mode) {
+async function performUpdate(preferred) {
     if (updating) return;
     updating = true;
-    const quiet = mode === 'auto';                       // auto = no modal open, so use toasts instead of the modal progress
     try {
-        syncMode = quiet ? 'auto' : 'manual';
-        if (quiet) notifyAll('update-status', { type: 'toast', message: '📥 Installing the update...' });
-        await syncAll(quiet ? null : (rel, pct) => notify('update-status', { type: 'progress', message: '📥 Syncing files (' + pct + '%)...' }, preferred));
-        if (quiet) notifyAll('update-status', { type: 'toast', message: '✅ Update installed. Restarting...' });
-        else notify('update-status', { type: 'progress', message: '✅ Update complete! Restarting app now...' }, preferred);
+        syncMode = 'manual';
+        await syncAll((rel, pct) => notify('update-status', { type: 'progress', message: '📥 Syncing files (' + pct + '%)...' }, preferred));
+        notify('update-status', { type: 'progress', message: '✅ Update complete! Restarting app now...' }, preferred);
         await flushSessions();                 // save logins to disk BEFORE restarting
         await new Promise((r) => setTimeout(r, 500));
         app.relaunch();
@@ -456,9 +421,7 @@ async function performUpdate(preferred, mode) {
         setTimeout(() => app.exit(0), 6000);   // safety net
     } catch (e) {
         updating = false;
-        autoPlannedFor = null;                          // allow a retry on the next check
-        if (quiet) notifyAll('update-status', { type: 'toast', message: '⚠️ Update failed: ' + e.message });
-        else notify('update-status', { type: 'error', message: '❌ Update failed: ' + e.message }, preferred);
+        notify('update-status', { type: 'error', message: '❌ Update failed: ' + e.message }, preferred);
     }
 }
 
@@ -482,7 +445,7 @@ async function performUpdate(preferred, mode) {
         if (BrowserWindow.getAllWindows().length > 0 || ++tries > 40) { clearInterval(firstCheck); checkForUpdate(false); }
     }, 250);
     setInterval(() => checkForUpdate(false), CHECK_EVERY_MS);
-    app.on('browser-window-focus', () => { if (Date.now() - lastCheckAt > 10 * 1000) checkForUpdate(false); });
+    app.on('browser-window-focus', () => { if (Date.now() - lastCheckAt > 60 * 1000) checkForUpdate(false); });
 })();
 
-module.exports = { isSuiteBusy, scheduleAutoInstall, readUpdateHistory, recordUpdate, startupAutoUpdate, isNewer, checkForUpdate, performUpdate, flushSessions, restoreVaults, backupVaults, pinUserData, syncAll, suiteInstalled, _setFetch: (f) => { fetchRepoFile = f; } };
+module.exports = { readUpdateHistory, recordUpdate, startupAutoUpdate, isNewer, checkForUpdate, performUpdate, flushSessions, restoreVaults, backupVaults, pinUserData, syncAll, suiteInstalled, _setFetch: (f) => { fetchRepoFile = f; } };

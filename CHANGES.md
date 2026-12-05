@@ -1,39 +1,27 @@
-# Update-ALL  (everything in ONE package - upload these 5 files to BOTH repos)
+# Update: (1) Pixelcut = MyDesigns look   (2) AUTO-UPDATE   (3) UPDATE HISTORY section
 
-| # | File                       | What                                                                   | Where (Ctrl+F) |
-|---|----------------------------|------------------------------------------------------------------------|----------------|
-| 1 | main.js (root)             | INSTANT detection (every 30 s) + AUTO-INSTALL while the app is open     | [AUTO-INSTALL] ~386, CHECK_EVERY_MS ~17 |
-| 2 | apps/pixelcut/main.js      | ONE line: tells the suite "a process is running"                       | [AUTOUPDATE] (line 88) |
-| 3 | apps/mydesign/main.js      | ONE line: same                                                         | [AUTOUPDATE] (line 41) |
-| 4 | apps/suite-nav.js          | Update History button + panel                                          | [UPDATEHISTORY] |
-| 5 | apps/pixelcut/index.html   | MyDesigns look for Pixelcut                                            | [MDTHEME] |
-(+ your root package.json with a HIGHER "version" and a short "updateNotes")
+Upload these 3 files (same folders) to BOTH repos (pixelcut-pro and mydesigns-pro)
++ your own root package.json with a HIGHER "version" (e.g. 1.3.11 -> 1.3.12):
 
-## If you edited apps/*/main.js yourself after sending it to me
-Do NOT overwrite. Just paste this ONE line right after the "let isAutomationRunning ..." line:
-  Pixelcut  (apps/pixelcut/main.js):
-    global.__suiteBusy = global.__suiteBusy || {}; global.__suiteBusy.pixelcut = () => isAutomationRunning; // [AUTOUPDATE]
-  MyDesigns (apps/mydesign/main.js):
-    global.__suiteBusy = global.__suiteBusy || {}; global.__suiteBusy.mydesign = () => isAutomationRunning; // [AUTOUPDATE]
+| # | File                       | What changed                                          | Where (Ctrl+F)                 |
+|---|----------------------------|-------------------------------------------------------|--------------------------------|
+| 1 | main.js (root)             | auto-update at start + update history log             | [AUTO-UPDATE] ~230, [UPDATE HISTORY] ~91, recordUpdate ~190 |
+| 2 | apps/suite-nav.js          | "Update History" button + panel in the top bar        | [UPDATEHISTORY] ~85            |
+| 3 | apps/pixelcut/index.html   | theme block that copies the MyDesigns look            | [MDTHEME] ~1082                  |
 
-## How the new update works
- 1. You bump "version" in package.json and push.
- 2. Every app that is open asks GitHub every 30 seconds (and when you click into the window) -> found within ~30-60 s.
- 3. A toast appears: "Update vX found. Restarting in 5 seconds to install it..." -> it installs and restarts BY ITSELF.
-    No button, no popup.
- 4. If a batch / single process is RUNNING it waits (checks every 5 s), and installs right after it finishes.
-    If someone starts a process during the 5 s countdown it waits again.
- 5. When the app is closed and opened later: it updates BEFORE the window opens (Updating to vX... screen).
- 6. Logins are kept, and the new version is listed in "Update History".
+(MDTHEME-block.css = the same theme block alone, in case you edited index.html yourself - paste before </style>.)
 
-## Settings (top of main.js)
-   const CHECK_EVERY_MS = 30 * 1000;            // how often an open app checks
-   const AUTO_RESTART_WHEN_RUNNING = true;      // false = no automatic restart (only the green Update Available button)
-   const RESTART_COUNTDOWN_S = 5;               // seconds of warning before the restart
-   const AUTO_UPDATE_AT_START = true;           // update before the window opens
- Developers (npm start) are never auto-updated or auto-restarted.
+## 3) Update History (NEW)
+ - Top bar (both apps) has a new button "Update History". Click -> panel with one card per update:
+       v1.3.8 -> v1.3.11   [Automatic]   Dec 5, 2026, 08:05 AM
+       (the update notes of that version)
+ - Tags:  Automatic = installed by auto-update at start | Manual = Update button/popup | Merged setup = old app -> suite
+ - Newest first. Light/night aware. Close with X, Esc or click outside. If the website view is open it is hidden first.
+ - Saved in  (AppData)/ProToolSuite-Vault/update-history.json  (outside the profile folder, last 50 updates, survives updates).
+ - It starts recording from the moment a user gets THIS version. Earlier updates are not known.
+ - The "update notes" text comes from "updateNotes" in your root package.json -> write a short note each time.
 
-## Why it was slow before
- - Apps that are still on an OLD version run the OLD updater (it checked every 5-30 min and showed a popup).
-   They need ONE normal update to get this new main.js. After that it is instant.
- - GitHub itself can need up to ~1 minute after your commit before the new package.json is served.
+## 2) Auto-update (see previous guide)   - turn off: const AUTO_UPDATE_AT_START = false;  in main.js
+## 1) Theme (see previous guide)         - remove the [MDTHEME] block to go back to the old look
+
+REMEMBER: bump "version" in root package.json and upload it too, otherwise nobody updates.
