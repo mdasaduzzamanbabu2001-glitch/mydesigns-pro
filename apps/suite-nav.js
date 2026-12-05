@@ -23,6 +23,36 @@
     '#suite-nav .s-tab.busy{opacity:.7;pointer-events:none}',
     '#suite-nav .s-tab svg{width:15px;height:15px;flex:none}',
     '#suite-nav .s-spacer{flex:1}',
+    '#suite-nav .s-upd{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 12px;border:1px solid rgba(148,163,184,.25);border-radius:9px;background:rgba(148,163,184,.08);color:#94a3b8;font:600 11.5px Poppins,"Segoe UI",system-ui,sans-serif;cursor:pointer;outline:none;margin-right:10px}',
+    '#suite-nav .s-upd:hover{background:rgba(125,211,252,.14);border-color:rgba(125,211,252,.4);color:#e2e8f0}',
+    '#suite-nav .s-upd svg{width:14px;height:14px;flex:none}',
+    '#suite-uph{position:fixed;left:0;right:0;bottom:0;top:var(--suite-nav-h);z-index:2147482000;display:none;align-items:center;justify-content:center;background:rgba(15,23,42,.55);backdrop-filter:blur(5px);font-family:Poppins,"Segoe UI",system-ui,sans-serif}',
+    '#suite-uph.open{display:flex}',
+    '#suite-uph .uph-card{width:min(560px,92vw);max-height:78vh;display:flex;flex-direction:column;border-radius:18px;background:#fff;color:#0f172a;border:1px solid #dbe5f3;box-shadow:0 24px 60px rgba(15,23,42,.35);overflow:hidden}',
+    '#suite-uph.dark .uph-card{background:#111a2b;color:#e8eefb;border-color:rgba(148,163,184,.2)}',
+    '#suite-uph .uph-head{display:flex;align-items:center;gap:10px;padding:16px 20px;border-bottom:1px solid #e5edf8}',
+    '#suite-uph.dark .uph-head{border-color:rgba(148,163,184,.16)}',
+    '#suite-uph .uph-title{font-size:15px;font-weight:700;flex:1}',
+    '#suite-uph .uph-cur{font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px;background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd}',
+    '#suite-uph.dark .uph-cur{background:rgba(56,189,248,.14);color:#7dd3fc;border-color:rgba(56,189,248,.35)}',
+    '#suite-uph .uph-x{width:30px;height:30px;border-radius:9px;border:1px solid #dbe5f3;background:transparent;color:inherit;font-size:16px;cursor:pointer}',
+    '#suite-uph.dark .uph-x{border-color:rgba(148,163,184,.25)}',
+    '#suite-uph .uph-list{overflow:auto;padding:12px 16px 16px}',
+    '#suite-uph .uph-item{padding:11px 14px;border:1px solid #e5edf8;border-radius:12px;margin-bottom:9px;background:#f8fafc}',
+    '#suite-uph.dark .uph-item{background:rgba(148,163,184,.07);border-color:rgba(148,163,184,.16)}',
+    '#suite-uph .uph-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
+    '#suite-uph .uph-ver{font-size:13.5px;font-weight:700}',
+    '#suite-uph .uph-tag{font-size:10px;font-weight:700;padding:2px 8px;border-radius:999px;background:#dcfce7;color:#15803d}',
+    '#suite-uph .uph-tag.manual{background:#e0f2fe;color:#0369a1}',
+    '#suite-uph .uph-tag.setup{background:#ede9fe;color:#6d28d9}',
+    '#suite-uph.dark .uph-tag{background:rgba(34,197,94,.16);color:#86efac}',
+    '#suite-uph.dark .uph-tag.manual{background:rgba(56,189,248,.16);color:#7dd3fc}',
+    '#suite-uph.dark .uph-tag.setup{background:rgba(139,92,246,.2);color:#c4b5fd}',
+    '#suite-uph .uph-date{margin-left:auto;font-size:11.5px;color:#64748b}',
+    '#suite-uph.dark .uph-date{color:#94a3b8}',
+    '#suite-uph .uph-notes{margin-top:6px;font-size:12px;color:#475569;line-height:1.45}',
+    '#suite-uph.dark .uph-notes{color:#a8b5c9}',
+    '#suite-uph .uph-empty{padding:30px 10px;text-align:center;font-size:13px;color:#64748b}',
     '#suite-nav .s-hint{font-size:11px;color:#64748b}'
   ].join('\n');
   var style = document.createElement('style');
@@ -34,13 +64,15 @@
   var ICON_MYDESIGN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg>';
   var LOGO = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/><path d="M13 7h8M3 17h8"/></svg>';
 
+  var HIST_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>';
+
   var nav = document.createElement('div');
   nav.id = 'suite-nav';
   nav.innerHTML =
     '<div class="s-brand"><span class="s-logo">' + LOGO + '</span><span class="s-namebox"><span class="s-name">Pro Tool <b>Suite</b></span><span class="s-ver" id="suite-ver"></span></span></div>' +
     '<button class="s-tab" data-target="pixelcut" title="Ctrl+1">' + ICON_PIXELCUT + 'Pixelcut Studio</button>' +
     '<button class="s-tab" data-target="mydesign" title="Ctrl+2">' + ICON_MYDESIGN + 'MyDesigns Studio</button>' +
-    '<div class="s-spacer"></div><div class="s-hint">Ctrl+1 Pixelcut &middot; Ctrl+2 MyDesigns</div>';
+    '<div class="s-spacer"></div><button class="s-upd" id="suite-upd-btn" title="Update History">' + HIST_ICON + 'Update History</button><div class="s-hint">Ctrl+1 Pixelcut &middot; Ctrl+2 MyDesigns</div>';
   document.body.insertBefore(nav, document.body.firstChild);
 
   /* [SUITEVER] current version = "version" in the ROOT package.json (pushed by main.js on every page load) */
@@ -48,6 +80,53 @@
   function setVer(v) { if (verEl && v) verEl.textContent = 'v' + String(v).replace(/^v/i, ''); }
   setVer(window.__SUITE_VERSION__);
   window.addEventListener('suite-version', function (e) { setVer(e && e.detail); });
+
+
+  /* [UPDATEHISTORY] panel: when each update was installed and from which version to which version */
+  var uph = document.createElement('div');
+  uph.id = 'suite-uph';
+  uph.innerHTML = '<div class="uph-card"><div class="uph-head"><span class="uph-title">Update History</span><span class="uph-cur" id="uph-cur"></span><button class="uph-x" id="uph-close" title="Close">&times;</button></div><div class="uph-list" id="uph-list"></div></div>';
+  document.body.appendChild(uph);
+  var MODE_LABEL = { auto: 'Automatic', manual: 'Manual', setup: 'Merged setup' };
+  function renderHistory() {
+    var list = uph.querySelector('#uph-list');
+    var items = (window.__SUITE_UPDATES__ || []).slice().reverse();
+    uph.querySelector('#uph-cur').textContent = window.__SUITE_VERSION__ ? 'Current: v' + String(window.__SUITE_VERSION__).replace(/^v/i, '') : '';
+    list.innerHTML = '';
+    if (!items.length) {
+      var empty = document.createElement('div'); empty.className = 'uph-empty';
+      empty.textContent = 'No updates installed yet. Every update will be listed here.';
+      list.appendChild(empty); return;
+    }
+    items.forEach(function (it) {
+      var d = new Date(it.at);
+      var row = document.createElement('div'); row.className = 'uph-item';
+      var top = document.createElement('div'); top.className = 'uph-row';
+      var ver = document.createElement('span'); ver.className = 'uph-ver';
+      ver.textContent = (/^\d/.test(it.from) ? 'v' + it.from : it.from) + '  \u2192  v' + String(it.to).replace(/^v/i, '');
+      var tag = document.createElement('span'); tag.className = 'uph-tag ' + (it.mode || 'manual');
+      tag.textContent = MODE_LABEL[it.mode] || 'Update';
+      var date = document.createElement('span'); date.className = 'uph-date';
+      date.textContent = isNaN(d) ? '' : d.toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      top.appendChild(ver); top.appendChild(tag); top.appendChild(date); row.appendChild(top);
+      if (it.notes) { var nt = document.createElement('div'); nt.className = 'uph-notes'; nt.textContent = it.notes; row.appendChild(nt); }
+      list.appendChild(row);
+    });
+  }
+  function openHistory() {
+    // the website view is a native layer above the page: hide it first (click the app's own Hide Website button)
+    if (document.body.classList.contains('view-active')) { var tv = document.getElementById('toggleViewBtn'); if (tv) tv.click(); }
+    var dark = document.body.classList.contains('night-mode') || document.body.classList.contains('dark-theme');
+    uph.classList.toggle('dark', dark);
+    renderHistory();
+    setTimeout(function () { uph.classList.add('open'); }, 60);
+  }
+  function closeHistory() { uph.classList.remove('open'); }
+  nav.querySelector('#suite-upd-btn').addEventListener('click', openHistory);
+  uph.querySelector('#uph-close').addEventListener('click', closeHistory);
+  uph.addEventListener('click', function (e) { if (e.target === uph) closeHistory(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeHistory(); });
+  window.addEventListener('suite-updates', function () { if (uph.classList.contains('open')) renderHistory(); });
 
   var tabs = nav.querySelectorAll('.s-tab');
   Array.prototype.forEach.call(tabs, function (t) {

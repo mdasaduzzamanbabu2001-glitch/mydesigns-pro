@@ -87,6 +87,24 @@ function vaultRead(name) {
     return null;
 }
 
+
+// ---------- UPDATE HISTORY (shown in the top bar -> "Update History") ----------
+// One line per installed update: when, from which version, to which version, how (auto / manual / setup).
+// Stored outside the profile folder, so it is never lost.
+const historyFile = () => path.join(VAULT_DIR(), 'update-history.json');
+function readUpdateHistory() {
+    try { const j = JSON.parse(fs.readFileSync(historyFile(), 'utf8')); return Array.isArray(j) ? j : []; } catch (e) { return []; }
+}
+function recordUpdate(entry) {
+    try {
+        const list = readUpdateHistory();
+        list.push(entry);
+        fs.mkdirSync(VAULT_DIR(), { recursive: true });
+        fs.writeFileSync(historyFile(), JSON.stringify(list.slice(-50), null, 1), 'utf8');
+    } catch (e) {}
+}
+let syncMode = 'manual';   // 'auto' | 'manual' | 'setup' - set right before syncAll() is called
+
 // ---------- helpers ----------
 function localPkg() {
     try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')); } catch (e) { return {}; }
@@ -151,6 +169,7 @@ function writeAtomic(rel, buf) {
 
 // Download everything first, validate, and only then write (a failed download never breaks the install).
 async function syncAll(onProgress) {
+    const fromVersion = localPkg().version;
     const all = SUITE_FILES.concat(ROOT_FILES);
     const got = {};
     for (let i = 0; i < all.length; i++) {
@@ -168,6 +187,13 @@ async function syncAll(onProgress) {
 
     for (const [rel] of SUITE_FILES) writeAtomic(rel, got[rel]);
     for (const [rel] of ROOT_FILES) writeAtomic(rel, got[rel]); // package.json last
+    recordUpdate({
+        at: new Date().toISOString(),
+        from: (syncMode === 'setup' && fromVersion === pkg.version) ? 'Old app' : String(fromVersion || '?'),
+        to: String(pkg.version || '?'),
+        mode: syncMode,
+        notes: String(pkg.updateNotes || '')
+    });
     return pkg;
 }
 function suiteInstalled() {
@@ -186,6 +212,7 @@ async function firstRunSetup() {
             '<div style="font-size:13px;color:#94a3b8;margin-bottom:14px">' + msg + '</div>' +
             '<div style="height:8px;background:#1e293b;border-radius:6px;overflow:hidden"><div style="height:100%;width:' + pct + '%;background:linear-gradient(90deg,#3390ec,#38bdf8)"></div></div></body>');
         await win.loadURL(page('Setting up your new combined app...', 3));
+        syncMode = 'setup';
         await syncAll((rel, pct) => { if (win && !win.isDestroyed()) win.loadURL(page('Downloading ' + rel, pct)).catch(() => {}); });
     } catch (e) {
         if (win && !win.isDestroyed()) win.destroy();
@@ -198,6 +225,48 @@ async function firstRunSetup() {
     }
     if (win && !win.isDestroyed()) win.destroy();
     return true;
+}
+
+// ---------- AUTO-UPDATE at start (no click needed) ----------
+// Every time the app opens it asks GitHub for the version. If it is newer, the files are downloaded and
+// installed BEFORE the window opens (a small "Updating..." screen), then the app restarts by itself.
+// Skipped for developers running `npm start` (app.isPackaged === false) so your working folder is never overwritten.
+const AUTO_UPDATE_AT_START = true;     // set to false to turn the automatic update-at-start OFF
+const AUTO_UPDATE_TIMEOUT_MS = 3500;
+function splashHtml(msg, pct) {
+    return 'data:text/html;charset=utf-8,' + encodeURIComponent(
+        '<body style="margin:0;font-family:Segoe UI,Arial;color:#e8eefb;background:#0b1220;display:flex;flex-direction:column;justify-content:center;height:100vh;padding:0 28px;box-sizing:border-box">' +
+        '<div style="font-size:17px;font-weight:700;margin-bottom:6px">Pro Tool <span style="color:#7dd3fc">Suite</span></div>' +
+        '<div style="font-size:13px;color:#94a3b8;margin-bottom:14px">' + msg + '</div>' +
+        '<div style="height:8px;background:#1e293b;border-radius:6px;overflow:hidden"><div style="height:100%;width:' + pct + '%;background:linear-gradient(90deg,#3390ec,#38bdf8)"></div></div></body>');
+}
+async function startupAutoUpdate() {
+    if (!AUTO_UPDATE_AT_START || !app.isPackaged) return false;
+    let remote;
+    try {
+        remote = JSON.parse((await Promise.race([
+            fetchRepoFile('package.json'),
+            new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), AUTO_UPDATE_TIMEOUT_MS))
+        ])).toString('utf8'));
+    } catch (e) { return false; }                       // offline / slow -> just start the app
+    const local = localPkg();
+    if (!isNewer(local.version, remote.version)) return false;
+    await app.whenReady();
+    let win = null;
+    try {
+        win = new BrowserWindow({ width: 420, height: 170, frame: false, resizable: false, alwaysOnTop: true, show: true, backgroundColor: '#0b1220' });
+        await win.loadURL(splashHtml('Updating to v' + remote.version + '...', 3));
+        syncMode = 'auto';
+        await syncAll((rel, pct) => { if (win && !win.isDestroyed()) win.loadURL(splashHtml('Updating to v' + remote.version + '...', pct)).catch(() => {}); });
+        if (win && !win.isDestroyed()) win.loadURL(splashHtml('Update complete. Restarting...', 100)).catch(() => {});
+        await new Promise((r) => setTimeout(r, 700));
+        app.relaunch();
+        app.quit();
+        return true;
+    } catch (e) {                                        // failed -> nothing was changed, open the current version
+        if (win && !win.isDestroyed()) win.destroy();
+        return false;
+    }
 }
 
 // ---------- keep website logins alive (never log out after update / restart) ----------
@@ -299,7 +368,9 @@ function pushSuiteVersion(wc) {
     try {
         if (!wc || wc.isDestroyed() || !/^file:/i.test(wc.getURL())) return;   // only our own pages, never websites
         const v = String(localPkg().version || '');
-        wc.executeJavaScript('window.__SUITE_VERSION__=' + JSON.stringify(v) + ';window.dispatchEvent(new CustomEvent("suite-version",{detail:' + JSON.stringify(v) + '}));').catch(() => {});
+        const h = JSON.stringify(readUpdateHistory());
+        wc.executeJavaScript('window.__SUITE_VERSION__=' + JSON.stringify(v) + ';window.dispatchEvent(new CustomEvent("suite-version",{detail:' + JSON.stringify(v) + '}));' +
+            'window.__SUITE_UPDATES__=' + h + ';window.dispatchEvent(new CustomEvent("suite-updates",{detail:window.__SUITE_UPDATES__}));').catch(() => {});
     } catch (e) {}
 }
 app.on('browser-window-focus', (e, w) => { if (w) pushSuiteVersion(w.webContents); });
@@ -323,9 +394,11 @@ async function checkForUpdate(isManual, preferred) {
                 notes: remote.updateNotes || ('Version ' + remote.version + ' is now available with latest improvements!')
             };
             notifyAll('update-status', { type: 'pending', info: pendingInfo });
-            if (isManual || modalShownFor !== remote.version) {
-                modalShownFor = remote.version;
-                notify('update-available', pendingInfo, preferred);
+            if (isManual) {
+                notify('update-available', pendingInfo, preferred);          // user clicked the Update button -> themed modal
+            } else if (modalShownFor !== remote.version) {
+                modalShownFor = remote.version;                              // background find -> quiet toast only
+                notifyAll('update-status', { type: 'toast', message: '⬇️ Update v' + remote.version + ' is ready. It installs automatically next time you open the app (or click "Update Available").' });
             }
         } else if (isManual) {
             notify('update-status', { type: 'toast', message: '✅ Your app is up to date! (v' + local.version + ')' }, preferred);
@@ -338,6 +411,7 @@ async function performUpdate(preferred) {
     if (updating) return;
     updating = true;
     try {
+        syncMode = 'manual';
         await syncAll((rel, pct) => notify('update-status', { type: 'progress', message: '📥 Syncing files (' + pct + '%)...' }, preferred));
         notify('update-status', { type: 'progress', message: '✅ Update complete! Restarting app now...' }, preferred);
         await flushSessions();                 // save logins to disk BEFORE restarting
@@ -355,6 +429,8 @@ async function performUpdate(preferred) {
 (async function main() {
     if (!suiteInstalled()) {
         if (!(await firstRunSetup())) return;
+    } else if (await startupAutoUpdate()) {
+        return;                                   // updated -> app is restarting by itself
     }
     await app.whenReady();
     await restoreVaults();   // bring back logins even if Chromium's cookie store was lost
@@ -372,4 +448,4 @@ async function performUpdate(preferred) {
     app.on('browser-window-focus', () => { if (Date.now() - lastCheckAt > 60 * 1000) checkForUpdate(false); });
 })();
 
-module.exports = { isNewer, checkForUpdate, performUpdate, flushSessions, restoreVaults, backupVaults, pinUserData, syncAll, suiteInstalled, _setFetch: (f) => { fetchRepoFile = f; } };
+module.exports = { readUpdateHistory, recordUpdate, startupAutoUpdate, isNewer, checkForUpdate, performUpdate, flushSessions, restoreVaults, backupVaults, pinUserData, syncAll, suiteInstalled, _setFetch: (f) => { fetchRepoFile = f; } };
