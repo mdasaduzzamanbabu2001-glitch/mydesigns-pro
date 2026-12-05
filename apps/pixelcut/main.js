@@ -85,6 +85,7 @@ const ipcMain = {
 let view;
 let isViewVisible = false;
 let isAutomationRunning = false;
+global.__suiteBusy = global.__suiteBusy || {}; global.__suiteBusy.pixelcut = () => isAutomationRunning; // [AUTOUPDATE] lets the suite wait for the batch to finish
 let currentActiveIndex = 0;
 let currentOriginalName = 'Image';
 let downloadDoneResolver = null;

@@ -38,6 +38,7 @@ if (process.platform === 'win32') app.setAppUserModelId("com.mydesigns.pro");
 let mainWindow, workerWindow = null, workerInitPromise = null, view = null;
 let browserViewInitialized = false, sessionHeadersConfigured = false, stealthPreloadPrepared = false;
 let pendingFileForChooser = null, isViewVisible = false, isAutomationRunning = false;
+global.__suiteBusy = global.__suiteBusy || {}; global.__suiteBusy.mydesign = () => isAutomationRunning; // [AUTOUPDATE] lets the suite wait for the batch to finish
 let isDebuggerReady = false, isViewInGoogleLoginMode = false;
 let lastValidWindowSize = [1280, 800], lastBoundsKey = '', powerBlockerId = null;
 let viewPreloadTimer = null;
