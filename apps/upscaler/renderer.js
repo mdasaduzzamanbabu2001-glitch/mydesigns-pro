@@ -1,0 +1,134 @@
+'use strict';
+
+const byId = id => document.getElementById(id);
+const form = byId('upscale-form');
+const picker = byId('image-file');
+const pick = byId('pick');
+const run = byId('run');
+const save = byId('save');
+const zone = byId('drop-zone');
+const original = byId('original-preview');
+const output = byId('result-preview');
+const status = byId('status');
+const imageTypes = ['image/png', 'image/jpeg', 'image/webp'];
+
+let file;
+let busy = false;
+
+function showStatus(message, error = false) {
+    status.textContent = message;
+    status.toggleAttribute('data-error', error);
+}
+
+function setBusy(value) {
+    busy = value;
+    pick.disabled = value;
+    run.disabled = value || !file;
+    save.disabled = value || output.hidden;
+}
+
+function clearPreview(image, sizeId) {
+    if (image.hasAttribute('src')) URL.revokeObjectURL(image.src);
+    image.removeAttribute('src');
+    image.hidden = true;
+    byId(sizeId).textContent = '';
+}
+
+function showPreview(image, sizeId, blob) {
+    image.onload = () => {
+        byId(sizeId).textContent = image.naturalWidth + ' × ' + image.naturalHeight;
+    };
+    image.src = URL.createObjectURL(blob);
+    image.hidden = false;
+}
+
+function resetOutput(message = 'Result will appear here') {
+    clearPreview(output, 'result-size');
+    byId('result-prompt').hidden = false;
+    byId('result-message').textContent = message;
+    save.disabled = true;
+}
+
+function selectFile(candidate) {
+    if (busy || !candidate) return;
+    if (!imageTypes.includes(candidate.type) || !candidate.size || candidate.size > 20 * 1024 * 1024) {
+        showStatus('Choose a PNG, JPG or WebP image up to 20 MB.', true);
+        return;
+    }
+    file = candidate;
+    clearPreview(original, 'original-size');
+    showPreview(original, 'original-size', file);
+    byId('choose-prompt').hidden = true;
+    byId('file-name').textContent = file.name;
+    byId('file-name').title = file.name;
+    resetOutput();
+    showStatus('');
+    setBusy(false);
+}
+
+original.addEventListener('error', () => {
+    clearPreview(original, 'original-size');
+    byId('choose-prompt').hidden = false;
+    byId('file-name').textContent = 'No image selected';
+    byId('file-name').title = '';
+    file = undefined;
+    run.disabled = true;
+    showStatus('This image could not be opened.', true);
+});
+
+output.addEventListener('error', () => {
+    resetOutput();
+    showStatus('The upscaled image could not be opened.', true);
+});
+
+pick.addEventListener('click', () => picker.click());
+picker.addEventListener('change', () => {
+    selectFile(picker.files[0]);
+    picker.value = '';
+});
+document.addEventListener('dragover', event => event.preventDefault());
+document.addEventListener('drop', event => event.preventDefault());
+zone.addEventListener('dragover', () => {
+    if (!busy) zone.classList.add('dragging');
+});
+zone.addEventListener('dragleave', event => {
+    if (!zone.contains(event.relatedTarget)) zone.classList.remove('dragging');
+});
+zone.addEventListener('drop', event => {
+    zone.classList.remove('dragging');
+    selectFile(event.dataTransfer.files[0]);
+});
+
+form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (busy || !file) return;
+    resetOutput('Upscaling image…');
+    setBusy(true);
+    showStatus('Processing on the DeepAI website…');
+    try {
+        const response = await window.api.upscale({
+            type: file.type,
+            bytes: new Uint8Array(await file.arrayBuffer())
+        });
+        showPreview(output, 'result-size', new Blob([response.bytes], { type: response.type }));
+        byId('result-prompt').hidden = true;
+        showStatus('Upscale complete.');
+    } catch (error) {
+        resetOutput();
+        showStatus(error.message.replace(/^.*?Error: /, ''), true);
+    } finally {
+        setBusy(false);
+    }
+});
+
+save.addEventListener('click', async () => {
+    if (busy || output.hidden) return;
+    setBusy(true);
+    try {
+        if (await window.api.saveUpscaledImage(file?.name)) showStatus('Image saved.');
+    } catch (error) {
+        showStatus(error.message.replace(/^.*?Error: /, ''), true);
+    } finally {
+        setBusy(false);
+    }
+});

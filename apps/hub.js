@@ -10,7 +10,8 @@ const fs = require('fs');
 // Pixelcut overrides app.userAgentFallback globally -> load MyDesigns first.
 const mydesign = require('./mydesign/main.js');
 const pixelcut = require('./pixelcut/main.js');
-const SECTIONS = { pixelcut, mydesign };
+const upscaler = require('./upscaler/main.js');
+const SECTIONS = { pixelcut, mydesign, upscaler };
 
 // Chromium switches are process-wide: use the union of both apps' "disable-features" lists.
 app.commandLine.appendSwitch('disable-features', [

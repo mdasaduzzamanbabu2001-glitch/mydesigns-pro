@@ -53,7 +53,9 @@
     '#suite-uph .uph-notes{margin-top:6px;font-size:12px;color:#475569;line-height:1.45}',
     '#suite-uph.dark .uph-notes{color:#a8b5c9}',
     '#suite-uph .uph-empty{padding:30px 10px;text-align:center;font-size:13px;color:#64748b}',
-    '#suite-nav .s-hint{font-size:11px;color:#64748b}'
+    '#suite-nav .s-hint{font-size:11px;color:#64748b}',
+    '@media(max-width:1100px){#suite-nav .s-hint{display:none}}',
+    '@media(max-width:760px){#suite-nav .s-tab,#suite-nav .s-upd{padding:0 7px}#suite-nav .s-brand{margin-right:0;padding-right:6px}}'
   ].join('\n');
   var style = document.createElement('style');
   style.id = 'suite-nav-style';
@@ -62,6 +64,7 @@
 
   var ICON_PIXELCUT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>';
   var ICON_MYDESIGN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg>';
+  var ICON_UPSCALER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 16l8-8m-6 0h6v6"/></svg>';
   var LOGO = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/><path d="M13 7h8M3 17h8"/></svg>';
 
   var HIST_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>';
@@ -72,7 +75,8 @@
     '<div class="s-brand"><span class="s-logo">' + LOGO + '</span><span class="s-namebox"><span class="s-name">Pro Tool <b>Suite</b></span><span class="s-ver" id="suite-ver"></span></span></div>' +
     '<button class="s-tab" data-target="pixelcut" title="Ctrl+1">' + ICON_PIXELCUT + 'Pixelcut Studio</button>' +
     '<button class="s-tab" data-target="mydesign" title="Ctrl+2">' + ICON_MYDESIGN + 'MyDesigns Studio</button>' +
-    '<div class="s-spacer"></div><button class="s-upd" id="suite-upd-btn" title="Update History">' + HIST_ICON + 'Update History</button><div class="s-hint">Ctrl+1 Pixelcut &middot; Ctrl+2 MyDesigns</div>';
+    '<button class="s-tab" data-target="upscaler" title="Ctrl+3">' + ICON_UPSCALER + 'Upscaler Studio</button>' +
+    '<div class="s-spacer"></div><button class="s-upd" id="suite-upd-btn" title="Update History">' + HIST_ICON + 'Update History</button><div class="s-hint">Ctrl+1 Pixelcut &middot; Ctrl+2 MyDesigns &middot; Ctrl+3 Upscaler</div>';
   document.body.insertBefore(nav, document.body.firstChild);
 
   /* [SUITEVER] current version = "version" in the ROOT package.json (pushed by main.js on every page load) */
@@ -145,5 +149,6 @@
     if (!e.ctrlKey || e.altKey || e.shiftKey) return;
     if (e.key === '1') { e.preventDefault(); go('pixelcut'); }
     else if (e.key === '2') { e.preventDefault(); go('mydesign'); }
+    else if (e.key === '3') { e.preventDefault(); go('upscaler'); }
   });
 })();

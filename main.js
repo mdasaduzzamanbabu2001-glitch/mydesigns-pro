@@ -23,6 +23,9 @@ const COOKIE_LIFETIME_S = 60 * 60 * 24 * 365;
 // Files that make up the suite. 'text' files are syntax-checked before being written.
 const SUITE_FILES = [
     ['apps/hub.js', 'text'], ['apps/suite-nav.js', 'text'],
+    ['apps/upscaler/main.js', 'text'], ['apps/upscaler/preload.js', 'text'],
+    ['apps/upscaler/renderer.js', 'text'], ['apps/upscaler/index.html', 'text'],
+    ['apps/upscaler/studio.css', 'text'],
     ['apps/pixelcut/main.js', 'text'], ['apps/pixelcut/preload.js', 'text'],
     ['apps/pixelcut/renderer.js', 'text'], ['apps/pixelcut/index.html', 'text'],
     ['apps/pixelcut/package.json', 'text'], ['apps/pixelcut/icon.png', 'bin'],
@@ -260,7 +263,8 @@ async function firstRunSetup() {
             '<div style="height:8px;background:#1e293b;border-radius:6px;overflow:hidden"><div style="height:100%;width:' + pct + '%;background:linear-gradient(90deg,#3390ec,#38bdf8)"></div></div></body>');
         await win.loadURL(page('Setting up your new combined app...', 3));
         syncMode = 'setup';
-        await syncAll((rel, pct) => { if (win && !win.isDestroyed()) win.loadURL(page('Downloading ' + rel, pct)).catch(() => {}); });
+        const revision = await resolveUpdateRevision();
+        await syncAll((rel, pct) => { if (win && !win.isDestroyed()) win.loadURL(page('Downloading ' + rel, pct)).catch(() => {}); }, revision);
     } catch (e) {
         if (win && !win.isDestroyed()) win.destroy();
         const notPushed = /HTTP 404/.test(e.message);
