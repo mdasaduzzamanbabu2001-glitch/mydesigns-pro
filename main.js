@@ -14,7 +14,8 @@ const vm = require('vm');
 
 const ROOT = __dirname;
 const DEFAULT_REPO = { owner: 'mdasaduzzamanbabu2001-glitch', repo: 'pixelcut-pro' };
-const CHECK_EVERY_MS = 5 * 60 * 1000;   // background re-check (first check runs instantly at start)
+const CHECK_EVERY_MS = 30 * 1000;   // background re-check every 30 seconds (the first check runs instantly at start)
+const STAGE_UPDATES_IN_BACKGROUND = true;   // true = while the app is open, a new version is downloaded quietly (NO restart); it installs the next time the app is opened
 const SESSION_PARTITIONS = ['persist:pixelcut_pro', 'persist:mydesigns_pro'];
 const COOKIE_LIFETIME_S = 60 * 60 * 24 * 365;
 
@@ -167,9 +168,8 @@ function writeAtomic(rel, buf) {
     fs.renameSync(tmp, target);
 }
 
-// Download everything first, validate, and only then write (a failed download never breaks the install).
-async function syncAll(onProgress) {
-    const fromVersion = localPkg().version;
+// Download everything first and validate it (nothing is written to the app folder here).
+async function downloadAll(onProgress) {
     const all = SUITE_FILES.concat(ROOT_FILES);
     const got = {};
     for (let i = 0; i < all.length; i++) {
@@ -184,7 +184,10 @@ async function syncAll(onProgress) {
     const keepUrl = localPkg().updateRepoUrl;
     if (keepUrl) pkg.updateRepoUrl = keepUrl;
     got['package.json'] = Buffer.from(JSON.stringify(pkg, null, 2), 'utf8');
-
+    return { got, pkg };
+}
+// Write the downloaded files into the app folder (package.json last) and log it in the Update History.
+function writeAll(got, pkg, fromVersion) {
     for (const [rel] of SUITE_FILES) writeAtomic(rel, got[rel]);
     for (const [rel] of ROOT_FILES) writeAtomic(rel, got[rel]); // package.json last
     recordUpdate({
@@ -194,6 +197,11 @@ async function syncAll(onProgress) {
         mode: syncMode,
         notes: String(pkg.updateNotes || '')
     });
+}
+async function syncAll(onProgress) {
+    const fromVersion = localPkg().version;
+    const { got, pkg } = await downloadAll(onProgress);
+    writeAll(got, pkg, fromVersion);
     return pkg;
 }
 function suiteInstalled() {
@@ -227,12 +235,69 @@ async function firstRunSetup() {
     return true;
 }
 
+// ---------- BACKGROUND DOWNLOAD (hidden) + install at the NEXT start ----------
+// While the app is open and a new version appears on GitHub, the files are downloaded quietly into a hidden
+// folder (AppData/ProToolSuite-Vault/pending-update). NOTHING in the running app is touched and the app is never
+// restarted, so a running batch is safe. The next time the app is opened, the staged files are installed first.
+const PENDING_DIR = () => path.join(VAULT_DIR(), 'pending-update');
+let staging = false, stagedVersion = null;
+async function stageUpdate(version) {
+    if (!STAGE_UPDATES_IN_BACKGROUND || !app.isPackaged || staging || stagedVersion === version) return false;
+    staging = true;
+    try {
+        const { got } = await downloadAll();
+        fs.rmSync(PENDING_DIR(), { recursive: true, force: true });
+        const dir = path.join(PENDING_DIR(), String(version));
+        for (const [rel] of SUITE_FILES.concat(ROOT_FILES)) {
+            const target = path.join(dir, rel);
+            fs.mkdirSync(path.dirname(target), { recursive: true });
+            fs.writeFileSync(target, got[rel]);
+        }
+        fs.writeFileSync(path.join(dir, 'ready.json'), JSON.stringify({ version: String(version), at: new Date().toISOString() }));   // written LAST = download is complete
+        stagedVersion = version;
+        notifyAll('update-status', { type: 'toast', message: '⬇️ Update v' + version + ' downloaded in the background. It installs automatically the next time you open the app.' });
+        return true;
+    } catch (e) {
+        try { fs.rmSync(PENDING_DIR(), { recursive: true, force: true }); } catch (err) {}
+        return false;
+    } finally { staging = false; }
+}
+// Called at start. Returns the installed version, or null when nothing was staged.
+function applyStagedUpdate() {
+    try {
+        const base = PENDING_DIR();
+        if (!fs.existsSync(base)) return null;
+        let result = null;
+        for (const name of fs.readdirSync(base)) {
+            const dir = path.join(base, name);
+            const readyFile = path.join(dir, 'ready.json');
+            if (!fs.existsSync(readyFile)) continue;
+            const meta = JSON.parse(fs.readFileSync(readyFile, 'utf8'));
+            if (!isNewer(localPkg().version, meta.version)) continue;       // already installed some other way
+            const got = {};
+            for (const [rel, kind] of SUITE_FILES.concat(ROOT_FILES)) {
+                got[rel] = fs.readFileSync(path.join(dir, rel));
+                validate(rel, kind, got[rel]);
+            }
+            const pkg = JSON.parse(got['package.json'].toString('utf8'));
+            syncMode = 'auto';
+            writeAll(got, pkg, localPkg().version);
+            result = String(meta.version);
+        }
+        fs.rmSync(base, { recursive: true, force: true });
+        return result;
+    } catch (e) {
+        try { fs.rmSync(PENDING_DIR(), { recursive: true, force: true }); } catch (err) {}
+        return null;                                                          // broken staging -> ignore, start normally
+    }
+}
+
 // ---------- AUTO-UPDATE at start (no click needed) ----------
 // Every time the app opens it asks GitHub for the version. If it is newer, the files are downloaded and
 // installed BEFORE the window opens (a small "Updating..." screen), then the app restarts by itself.
 // Skipped for developers running `npm start` (app.isPackaged === false) so your working folder is never overwritten.
 const AUTO_UPDATE_AT_START = true;     // set to false to turn the automatic update-at-start OFF
-const AUTO_UPDATE_TIMEOUT_MS = 3500;
+const AUTO_UPDATE_TIMEOUT_MS = 4000;
 function splashHtml(msg, pct) {
     return 'data:text/html;charset=utf-8,' + encodeURIComponent(
         '<body style="margin:0;font-family:Segoe UI,Arial;color:#e8eefb;background:#0b1220;display:flex;flex-direction:column;justify-content:center;height:100vh;padding:0 28px;box-sizing:border-box">' +
@@ -380,6 +445,7 @@ app.on('browser-window-created', (e, w) => {   // windows created later (other s
         if (pendingInfo) { try { w.webContents.send('update-status', { type: 'pending', info: pendingInfo }); } catch (err) {} }
     });
 });
+
 async function checkForUpdate(isManual, preferred) {
     if (updating || checking) return;
     checking = true;
@@ -396,8 +462,10 @@ async function checkForUpdate(isManual, preferred) {
             notifyAll('update-status', { type: 'pending', info: pendingInfo });
             if (isManual) {
                 notify('update-available', pendingInfo, preferred);          // user clicked the Update button -> themed modal
+            } else if (STAGE_UPDATES_IN_BACKGROUND && app.isPackaged) {
+                stageUpdate(remote.version);                                  // hidden background download, no restart
             } else if (modalShownFor !== remote.version) {
-                modalShownFor = remote.version;                              // background find -> quiet toast only
+                modalShownFor = remote.version;                              // dev mode / staging off -> quiet toast only
                 notifyAll('update-status', { type: 'toast', message: '⬇️ Update v' + remote.version + ' is ready. It installs automatically next time you open the app (or click "Update Available").' });
             }
         } else if (isManual) {
@@ -425,10 +493,27 @@ async function performUpdate(preferred) {
     }
 }
 
+async function installStagedAtStart() {
+    if (!app.isPackaged || !fs.existsSync(PENDING_DIR())) return false;
+    const v = applyStagedUpdate();
+    if (!v) return false;
+    try {
+        await app.whenReady();
+        const win = new BrowserWindow({ width: 420, height: 170, frame: false, resizable: false, alwaysOnTop: true, show: true, backgroundColor: '#0b1220' });
+        await win.loadURL(splashHtml('Update v' + v + ' installed. Starting...', 100));
+        await new Promise((r) => setTimeout(r, 900));
+    } catch (e) {}
+    app.relaunch();
+    app.quit();
+    return true;
+}
+
 // ---------- start ----------
 (async function main() {
     if (!suiteInstalled()) {
         if (!(await firstRunSetup())) return;
+    } else if (await installStagedAtStart()) {
+        return;                                   // installed the update that was downloaded in the background -> restarting
     } else if (await startupAutoUpdate()) {
         return;                                   // updated -> app is restarting by itself
     }
@@ -445,7 +530,7 @@ async function performUpdate(preferred) {
         if (BrowserWindow.getAllWindows().length > 0 || ++tries > 40) { clearInterval(firstCheck); checkForUpdate(false); }
     }, 250);
     setInterval(() => checkForUpdate(false), CHECK_EVERY_MS);
-    app.on('browser-window-focus', () => { if (Date.now() - lastCheckAt > 60 * 1000) checkForUpdate(false); });
+    app.on('browser-window-focus', () => { if (Date.now() - lastCheckAt > 10 * 1000) checkForUpdate(false); });
 })();
 
-module.exports = { readUpdateHistory, recordUpdate, startupAutoUpdate, isNewer, checkForUpdate, performUpdate, flushSessions, restoreVaults, backupVaults, pinUserData, syncAll, suiteInstalled, _setFetch: (f) => { fetchRepoFile = f; } };
+module.exports = { stageUpdate, applyStagedUpdate, installStagedAtStart, readUpdateHistory, recordUpdate, startupAutoUpdate, isNewer, checkForUpdate, performUpdate, flushSessions, restoreVaults, backupVaults, pinUserData, syncAll, suiteInstalled, _setFetch: (f) => { fetchRepoFile = f; } };
