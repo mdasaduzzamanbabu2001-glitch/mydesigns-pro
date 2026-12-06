@@ -117,8 +117,10 @@ button:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }
     border-radius: 12px;
     background: #101827;
 }
-.batch-heading, .batch-actions { display: flex; align-items: center; gap: 10px; }
+.batch-heading, .batch-actions, .single-actions { display: flex; align-items: center; gap: 10px; }
 .batch-heading { justify-content: space-between; }
+button.stop-button { border-color: #984859; color: #fecdd3; }
+button.stop-button:hover:enabled { border-color: #fb7185; background: #412433; }
 .batch-heading h2 { margin: 0; font-size: 17px; }
 .batch-paths {
     display: grid;
@@ -137,3 +139,6 @@ button:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }
 .batch-status:empty { display: none; }
 .batch-status[data-error], .batch-errors { color: #fca5a5; }
 .batch-errors { max-height: 120px; overflow: auto; font-size: 13px; overflow-wrap: anywhere; }
+
+.result-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
+.batch-transfer { margin-bottom: 14px; }

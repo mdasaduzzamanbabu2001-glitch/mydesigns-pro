@@ -51,6 +51,11 @@ let lastBatchHistory = [];
 let fileIdCounter = 0;
 let isViewVisible = false;
 let isShowingHistory = false;
+let pixelcutUiReady = false;
+let takingSuiteTransfer = false;
+let suiteTransferRequested = false;
+let activeSuiteTransfer = null;
+let loadingManualFiles = 0;
 
 // ==========================================================
 // 🎨 TELEGRAM-STYLE VECTOR SVG ICONS (NO EMOJIS)
@@ -315,6 +320,8 @@ if (clearHistoryBtn) clearHistoryBtn.addEventListener('click', clearBatchHistory
 window.addEventListener('DOMContentLoaded', () => {
     window.api.refreshGallery();
     loadSavedHistory();
+    pixelcutUiReady = true;
+    runNextSuiteTransfer();
 });
 
 // ==========================================================
@@ -444,6 +451,7 @@ function updateQueueText() {
         startBtn.disabled = true;
         clearAllBtn.style.display = 'none';
         renderHistoryView('all');
+        runNextSuiteTransfer();
         return;
     }
 
@@ -472,6 +480,17 @@ function updateQueueText() {
 }
 
 async function processSelectedFiles(filesArray) {
+    if (takingSuiteTransfer || activeSuiteTransfer !== null) return;
+    loadingManualFiles++;
+    try {
+        await addSelectedFiles(filesArray);
+    } finally {
+        loadingManualFiles--;
+        runNextSuiteTransfer();
+    }
+}
+
+async function addSelectedFiles(filesArray) {
     if (filesArray.length > 0) {
         const imageFiles = filesArray.filter(file => file.type.startsWith('image/'));
         if (imageFiles.length === 0) return;
@@ -662,8 +681,67 @@ if (stopBtn) {
     });
 }
 
+async function runNextSuiteTransfer() {
+    if (!pixelcutUiReady || takingSuiteTransfer || activeSuiteTransfer !== null || loadingManualFiles || selectedFiles.length ||
+        controls.style.display === 'none') return;
+    takingSuiteTransfer = true;
+    suiteTransferRequested = false;
+    try {
+        const job = await window.api.takeSuiteTransfer();
+        if (!job) return;
+        activeSuiteTransfer = job.id;
+        filePreviewBox.replaceChildren();
+        selectedFiles = job.files.map(file => {
+            const id = 'thumb-' + fileIdCounter++;
+            const wrapper = document.createElement('div');
+            wrapper.className = 'thumb-wrapper';
+            wrapper.id = 'wrapper-' + id;
+            wrapper.title = file.name;
+            wrapper.dataset.name = file.name;
+            const img = document.createElement('img');
+            img.loading = 'lazy';
+            img.decoding = 'async';
+            img.src = file.thumb;
+            img.alt = file.name;
+            wrapper.appendChild(img);
+            for (const className of ['checkmark', 'failmark']) {
+                const mark = document.createElement('div');
+                mark.className = className;
+                wrapper.appendChild(mark);
+            }
+            filePreviewBox.appendChild(wrapper);
+            return { ...file, id, status: 'pending', info: '' };
+        });
+        updateQueueText();
+        startProcessMode('Starting images from Upscaler Studio…', true);
+        if (!await window.api.runSuiteTransfer(job.id)) throw new Error('Pixelcut could not start the transfer.');
+    } catch (error) {
+        showToast(error.message, 4000);
+        if (activeSuiteTransfer !== null) {
+            await window.api.finishSuiteTransfer(activeSuiteTransfer).catch(() => {});
+            activeSuiteTransfer = null;
+            selectedFiles = [];
+            controls.style.display = 'flex';
+            progressWrapper.style.display = 'none';
+            processingPreviewContainer.style.display = 'none';
+            galleryContainer.style.display = 'flex';
+            setWebsiteViewMode(false);
+            suiteTransferRequested = true;
+            updateQueueText();
+        }
+    } finally {
+        takingSuiteTransfer = false;
+        if (suiteTransferRequested) runNextSuiteTransfer();
+    }
+}
+
+window.api.onSuiteTransferReady(() => {
+    suiteTransferRequested = true;
+    runNextSuiteTransfer();
+});
+
 startBtn.addEventListener('click', () => {
-    if (selectedFiles.length === 0) return;
+    if (takingSuiteTransfer || activeSuiteTransfer !== null || selectedFiles.length === 0) return;
     startProcessMode("Initializing Batch Processor...", true);
     const payloadFiles = selectedFiles.map(({ id, name, type, data }) => ({ id, name, type, data }));
     setTimeout(() => {
@@ -743,7 +821,11 @@ window.api.onStatusUpdate((message) => {
             : Promise.resolve();
 
         setTimeout(async () => {
-            await historyPrepPromise;
+            await historyPrepPromise.catch(() => {});
+            if (activeSuiteTransfer !== null) {
+                await window.api.finishSuiteTransfer(activeSuiteTransfer).catch(() => {});
+                activeSuiteTransfer = null;
+            }
 
             selectedFiles = [];
             startBtn.disabled = true;
@@ -758,6 +840,7 @@ window.api.onStatusUpdate((message) => {
 
             renderHistoryView('all');
             window.api.refreshGallery();
+            runNextSuiteTransfer();
         }, 3000);
     }
 });

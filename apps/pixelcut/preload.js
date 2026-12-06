@@ -1,6 +1,10 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('api', {
+    takeSuiteTransfer: () => ipcRenderer.invoke('pixelcut:take-transfer'),
+    runSuiteTransfer: id => ipcRenderer.invoke('pixelcut:run-transfer', id),
+    finishSuiteTransfer: id => ipcRenderer.invoke('pixelcut:finish-transfer', id),
+    onSuiteTransferReady: callback => ipcRenderer.on('pixelcut:transfer-ready', () => callback()),
     startTask: (fileData) => ipcRenderer.send('start-automation', fileData),
     startBatchTask: (filesArray) => ipcRenderer.send('start-batch-automation', filesArray),
     startReset: () => ipcRenderer.send('start-reset'),

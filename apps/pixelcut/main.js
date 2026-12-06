@@ -1411,7 +1411,7 @@ function attachStealthToOAuthPopup(childWin) {
     });
 }
 
-function createWindow() {
+function createWindow({ background = false } = {}) {
     powerBlockerId = powerSaveBlocker.start('prevent-app-suspension');
     configurePersistSessionStealth();
 
@@ -1527,8 +1527,10 @@ function createWindow() {
         syncLayout();
     };
 
-    mainWindow.once('ready-to-show', showMaximizedWindow);
-    setTimeout(showMaximizedWindow, 800);
+    if (!background) {
+        mainWindow.once('ready-to-show', showMaximizedWindow);
+        setTimeout(showMaximizedWindow, 800);
+    }
 
     mainWindow.on('resize', syncLayout);
     mainWindow.on('resized', syncLayout);
@@ -1598,6 +1600,10 @@ function createWindow() {
 
 // [SUITE] startup / quit is orchestrated by the suite's main.js
 function suiteCleanup() {
+    for (const job of suiteTransferQueue) cleanSuiteTransfer(job);
+    suiteTransferQueue.length = 0;
+    cleanSuiteTransfer(suiteTransfer);
+    suiteTransfer = null;
     if (autoUpdateTimer) {
         clearInterval(autoUpdateTimer);
         autoUpdateTimer = null;
@@ -1606,7 +1612,7 @@ function suiteCleanup() {
         powerSaveBlocker.stop(powerBlockerId);
     }
 }
-module.exports = { createWindow, getWindow: () => mainWindow, cleanup: suiteCleanup };
+module.exports = { createWindow, getWindow: () => mainWindow, cleanup: suiteCleanup, queueSuiteTransfer };
 
 ipcMain.on('check-for-update', (_event, isManual) => {
     checkOnlineUpdate(Boolean(isManual));
@@ -1796,7 +1802,7 @@ async function getPixelcutElement(type) {
 // ==========================================================
 // 🚀 মূল ব্যাচ অটোমেশন প্রসেস (MINIMIZE-PROOF + AUTO-RETRY PER FILE!)
 // ==========================================================
-async function runBatchAutomation(event, incomingData) {
+async function runBatchAutomation(event, incomingData, loadTransferFile) {
     // [STOP] stop-aware wait: every wait() inside this function aborts quickly when Stop is pressed
     const wait = async (ms) => {
         const end = Date.now() + ms;
@@ -1818,11 +1824,9 @@ async function runBatchAutomation(event, incomingData) {
     };
 
     isAutomationRunning = true;
-    await ensureDebugger();
-    updateViewBounds();
 
     const aiTitlesMap = new Map();
-    (async () => {
+    if (!loadTransferFile) (async () => {
         for (let idx = 0; idx < filesArray.length; idx++) {
             if (stopRequested) break;
             const fObj = filesArray[idx];
@@ -1833,11 +1837,24 @@ async function runBatchAutomation(event, incomingData) {
     })().catch(() => {});
 
     try {
+        await ensureDebugger();
+        updateViewBounds();
         for (let i = 0; i < filesArray.length; i++) {
+            if (stopRequested) throw makeStopError();
             currentActiveIndex = i;
-            const fileObj = filesArray[i];
+            let fileObj = filesArray[i];
             currentOriginalName = fileObj.name || `Image_${i + 1}`;
             const fileLabel = `[${i + 1}/${filesArray.length}]`;
+            if (loadTransferFile) {
+                try {
+                    fileObj = { ...fileObj, data: await loadTransferFile(fileObj) };
+                } catch (_) {
+                    sendProgress(100, `${fileLabel} ❌ The transferred image could not be read.`, i, false);
+                    continue;
+                }
+                if (stopRequested) throw makeStopError();
+                generateAiTitleNode(fileObj.data, customApiKey).then(title => aiTitlesMap.set(i, title)).catch(() => {});
+            }
 
             let fileCompleted = false;
             for (let fileTry = 1; fileTry <= 3 && !fileCompleted; fileTry++) {
@@ -2058,8 +2075,71 @@ async function runBatchAutomation(event, incomingData) {
     sendStatus("✅ All images processed, 5000x5000px (300 PPI • 2x Layer) trimmed & saved with AI Titles!");
 }
 
-ipcMain.on('start-automation', (event, data) => runBatchAutomation(event, data));
-ipcMain.on('start-batch-automation', (event, data) => runBatchAutomation(event, data));
+const suiteTransferQueue = [];
+let suiteTransfer = null;
+let suiteTransferId = 0;
+
+function queueSuiteTransfer(files, temporaryFolder) {
+    if (!files.length) return;
+    suiteTransferQueue.push({ id: ++suiteTransferId, files, temporaryFolder, state: 'queued' });
+    try {
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('pixelcut:transfer-ready');
+    } catch (_) {} // The renderer also checks its queue on load.
+}
+
+function cleanSuiteTransfer(job) {
+    if (job?.temporaryFolder) {
+        fs.promises.rm(job.temporaryFolder, { recursive: true, force: true }).catch(() => {});
+    }
+}
+
+function isPixelcutRenderer(event) {
+    return mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents &&
+        event.senderFrame === mainWindow.webContents.mainFrame;
+}
+
+ipcMain.handle('pixelcut:take-transfer', event => {
+    if (!isPixelcutRenderer(event) || suiteTransfer || isAutomationRunning || !suiteTransferQueue.length) return null;
+    suiteTransfer = suiteTransferQueue.shift();
+    suiteTransfer.state = 'claimed';
+    return { id: suiteTransfer.id, files: suiteTransfer.files.map(file => ({
+        name: file.name, type: file.type, thumb: pathToFileURL(file.sourcePath).href
+    })) };
+});
+
+ipcMain.handle('pixelcut:run-transfer', async (event, id) => {
+    if (!isPixelcutRenderer(event) || suiteTransfer?.id !== id || suiteTransfer.state !== 'claimed' ||
+        isAutomationRunning) return false;
+    const job = suiteTransfer;
+    job.state = 'running';
+    try {
+        await runBatchAutomation(event, job.files, async file => {
+            const bytes = await fs.promises.readFile(file.sourcePath);
+            return `data:${file.type};base64,${bytes.toString('base64')}`;
+        });
+    } catch (error) {
+        if (!event.sender.isDestroyed()) event.sender.send('status-update', '❌ ' + error.message);
+    } finally {
+        job.state = 'finished';
+    }
+    return true;
+});
+
+ipcMain.handle('pixelcut:finish-transfer', (event, id) => {
+    if (!isPixelcutRenderer(event) || suiteTransfer?.id !== id || suiteTransfer.state === 'running') return;
+    const job = suiteTransfer;
+    suiteTransfer = null;
+    cleanSuiteTransfer(job);
+});
+
+function startManualAutomation(event, data) {
+    if (isAutomationRunning || suiteTransfer) return;
+    runBatchAutomation(event, data).catch(error => {
+        if (!event.sender.isDestroyed()) event.sender.send('status-update', '❌ ' + error.message);
+    });
+}
+ipcMain.on('start-automation', startManualAutomation);
+ipcMain.on('start-batch-automation', startManualAutomation);
 
 // [STOP] Stop / terminate the running single or batch process
 ipcMain.on('stop-automation', (event) => {

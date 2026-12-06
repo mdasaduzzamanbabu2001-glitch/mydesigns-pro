@@ -31,7 +31,10 @@
                     </select>
                     <p class="notice" id="mode-note">Processes on this computer using compatible graphics hardware.</p>
                 </div>
-                <button class="primary" id="run" type="submit" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M9 5h10v10"/></svg> Upscale Image</button>
+                <div class="single-actions">
+                    <button class="primary" id="run" type="submit" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M9 5h10v10"/></svg> Upscale Image</button>
+                    <button class="stop-button" id="stop-single" type="button" hidden>Stop</button>
+                </div>
             </form>
 
             <div class="preview-grid">
@@ -67,7 +70,10 @@
                     </div>
                     <div class="panel-footer">
                         <span id="status" role="status" aria-live="polite"></span>
-                        <button id="save" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/></svg> Save Image</button>
+                        <div class="result-actions">
+                            <button id="save" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/></svg> Save Image</button>
+                            <button id="send-to-pixelcut" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 17-8-5 17-4-7-8-2Zm8 2 9-10"/></svg> Send to Pixelcut</button>
+                        </div>
                     </div>
                 </section>
             </div>
@@ -85,8 +91,17 @@
                 <dt>Input folder</dt><dd id="batch-input">No folder selected</dd>
                 <dt>Output folder</dt><dd id="batch-output">4x Output Folder, beside the input folder</dd>
             </dl>
+            <div class="mode-field batch-transfer">
+                <label for="batch-transfer-mode">Send output to Pixelcut</label>
+                <select id="batch-transfer-mode">
+                    <option value="none">Do not send</option>
+                    <option value="each">Send each image as it finishes</option>
+                    <option value="after">Send together when the batch finishes</option>
+                </select>
+            </div>
             <div class="batch-actions">
                 <button id="batch-start" class="primary" type="button" disabled>Start Batch</button>
+                <button class="stop-button" id="stop-batch" type="button" hidden>Stop</button>
                 <button id="batch-open" type="button" disabled>Open Output Folder</button>
             </div>
             <div class="batch-progress" id="batch-progress" hidden>

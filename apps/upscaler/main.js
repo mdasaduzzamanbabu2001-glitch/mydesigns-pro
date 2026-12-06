@@ -4,11 +4,13 @@ const { BrowserWindow, dialog, ipcMain, session, shell } = require('electron');
 const fs = require('node:fs/promises');
 const { COPYFILE_EXCL } = require('node:fs').constants;
 const path = require('node:path');
+const os = require('node:os');
 const { runLocalModel } = require('./local-model');
 
 const MODEL_URL = 'https://deepai.org/machine-learning-model/torch-srgan';
 const WEB_PARTITION = 'persist:upscaler-deepai';
 const JOB_TIMEOUT = 120_000;
+const USER_STOP = Symbol('user stopped upscaling');
 const MAX_INPUT = 20 * 1024 * 1024;
 const MAX_OUTPUT = 80 * 1024 * 1024;
 const IMAGE_EXTENSIONS = new Map([
@@ -22,6 +24,7 @@ let result = null;
 let controller = null;
 let batchFolder = null;
 let lastOutputFolder = null;
+let sendToPixelcut = null;
 const BATCH_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp']);
 
 function assertStudio(event) {
@@ -163,9 +166,11 @@ async function upscale(event, request) {
         const { bytes, type, extension: outputExtension } = localMode
             ? await runLocalModel(request.bytes, extension, job.signal, MAX_OUTPUT, report)
             : await runWebsiteJob(request, extension, job, report);
-        result = { bytes, extension: outputExtension };
+        job.signal.throwIfAborted();
+        result = { bytes, extension: outputExtension, type };
         return { bytes, type };
     } catch (error) {
+        if (job.signal.reason === USER_STOP) return { stopped: true };
         if (job.signal.aborted) throw new Error(localMode
             ? 'Local 4× timed out. Try a smaller image.'
             : 'DeepAI did not finish in time. Try again later.');
@@ -194,6 +199,28 @@ async function saveResult(event, originalName) {
         await fs.writeFile(destination.filePath, bytes);
         return true;
     } finally {
+        saving = false;
+    }
+}
+
+async function sendSingleToPixelcut(event, originalName) {
+    assertStudio(event);
+    if (processing || saving || !result) return false;
+    if (!sendToPixelcut) throw new Error('Pixelcut Studio is unavailable.');
+    saving = true;
+    let temporaryFolder;
+    try {
+        const { bytes, extension, type } = result;
+        const base = path.parse(String(originalName || '').replace(/[\\/<>:"|?*\x00-\x1f]/g, '_')).name.slice(0, 60) || 'image';
+        const name = base + '-upscaled.' + extension;
+        temporaryFolder = await fs.mkdtemp(path.join(os.tmpdir(), 'suite-pixelcut-'));
+        const sourcePath = path.join(temporaryFolder, name);
+        await fs.writeFile(sourcePath, bytes, { mode: 0o600 });
+        sendToPixelcut([{ sourcePath, name, type }], { foreground: true, temporaryFolder });
+        temporaryFolder = null; // Pixelcut owns the file until its processing and history are complete.
+        return true;
+    } finally {
+        if (temporaryFolder) await fs.rm(temporaryFolder, { recursive: true, force: true }).catch(() => {});
         saving = false;
     }
 }
@@ -227,15 +254,16 @@ async function writeBatchImage(tempFile, folder, original, bytes) {
     for (let suffix = 1; ; suffix++) {
         const name = base + '-4x' + (suffix > 1 ? '-' + suffix : '') + '.png';
         try {
-            await fs.copyFile(tempFile, path.join(folder, name), COPYFILE_EXCL);
-            return;
+            const destination = path.join(folder, name);
+            await fs.copyFile(tempFile, destination, COPYFILE_EXCL);
+            return destination;
         } catch (error) {
             if (error.code !== 'EEXIST') throw error;
         }
     }
 }
 
-async function runBatch(event) {
+async function runBatch(event, transferMode) {
     assertStudio(event);
     if (processing || saving) throw new Error('Wait for the current action to finish.');
     if (!batchFolder) throw new Error('Choose an image folder first.');
@@ -245,8 +273,21 @@ async function runBatch(event) {
     const job = new AbortController();
     controller = job;
     const failureDetails = [];
+    const pendingTransfer = [];
+    let transferred = 0;
+    let transferIssue = '';
+    const send = (files) => {
+        try {
+            if (!sendToPixelcut) throw new Error('Pixelcut Studio is unavailable.');
+            sendToPixelcut(files);
+            transferred += files.length;
+        } catch (error) {
+            transferIssue = error.message;
+        }
+    };
     let completed = 0;
     let failed = 0;
+    let total = 0;
     let tempDir;
     const notify = progress => {
         try {
@@ -255,7 +296,9 @@ async function runBatch(event) {
     };
     try {
         const images = await listBatchImages(input);
-        if (!images.length) throw new Error('This folder contains no PNG, JPG or WebP images.');
+        total = images.length;
+        job.signal.throwIfAborted();
+        if (!total) throw new Error('This folder contains no PNG, JPG or WebP images.');
         try { await fs.mkdir(output); } catch (error) { if (error.code !== 'EEXIST') throw error; }
         const target = await fs.lstat(output);
         if (!target.isDirectory() || target.isSymbolicLink()) {
@@ -283,8 +326,13 @@ async function runBatch(event) {
                 const extension = path.extname(file).slice(1).toLowerCase();
                 const result = await runLocalModel(bytes, extension === 'jpeg' ? 'jpg' : extension, image, MAX_OUTPUT, report);
                 job.signal.throwIfAborted();
-                await writeBatchImage(tempFile, output, file, result.bytes);
+                const sourcePath = await writeBatchImage(tempFile, output, file, result.bytes);
                 completed++;
+                if (!job.signal.aborted && (transferMode === 'each' || transferMode === 'after')) {
+                    const item = { sourcePath, name: path.basename(sourcePath), type: 'image/png' };
+                    if (transferMode === 'each') send([item]);
+                    else pendingTransfer.push(item);
+                }
             } catch (error) {
                 job.signal.throwIfAborted();
                 failed++;
@@ -294,7 +342,12 @@ async function runBatch(event) {
             }
             report('Finished image', 100);
         }
-        return { completed, failed, total: images.length, output, failureDetails };
+        job.signal.throwIfAborted();
+        if (pendingTransfer.length) send(pendingTransfer);
+        return { completed, failed, total, output, failureDetails, transferred, transferIssue };
+    } catch (error) {
+        if (job.signal.reason !== USER_STOP) throw error;
+        return { stopped: true, completed, failed, total, output: lastOutputFolder, failureDetails, transferred, transferIssue };
     } finally {
         if (tempDir) await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
         controller = null;
@@ -310,12 +363,19 @@ async function openBatchOutput(event) {
     return true;
 }
 
+ipcMain.handle('upscaler:stop', (event) => {
+    assertStudio(event);
+    if (!controller || controller.signal.aborted) return false;
+    controller.abort(USER_STOP);
+    return true;
+});
 ipcMain.handle('upscaler:batch-select', chooseBatchFolder);
 ipcMain.handle('upscaler:batch-run', runBatch);
 ipcMain.handle('upscaler:batch-open', openBatchOutput);
 
 ipcMain.handle('upscaler:run', upscale);
 ipcMain.handle('upscaler:save', saveResult);
+ipcMain.handle('upscaler:send-to-pixelcut', sendSingleToPixelcut);
 
 function cleanup() {
     controller?.abort();
@@ -342,4 +402,7 @@ function createWindow() {
     });
 }
 
-module.exports = { createWindow, getWindow: () => win, cleanup };
+module.exports = {
+    createWindow, getWindow: () => win, cleanup,
+    setPixelcutSender: sender => { sendToPixelcut = sender; }
+};

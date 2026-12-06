@@ -59,18 +59,22 @@ function quitAll() {
     app.quit();
 }
 
+function ensureWindow(name, options) {
+    let win = winOf(name);
+    if (win) return win;
+    SECTIONS[name].createWindow(options);
+    win = winOf(name);
+    if (win) win.on('closed', () => { if (!quitting) quitAll(); });
+    return win;
+}
+
 function open(name) {
     const mod = SECTIONS[name];
     if (!mod || quitting) return;
     const prev = current && current !== name ? winOf(current) : null;
-    let win = winOf(name);
-    const fresh = !win;
-    if (fresh) {
-        mod.createWindow();            // the section's own, unmodified window creation
-        win = winOf(name);
-        if (!win) return;
-        win.on('closed', () => { if (!quitting) quitAll(); });
-    }
+    const fresh = !winOf(name);
+    const win = ensureWindow(name);
+    if (!win) return;
     current = name;
     saveState(name);
 
@@ -92,6 +96,14 @@ function open(name) {
         leavePrev();
     }
 }
+
+upscaler.setPixelcutSender((files, { foreground = false, temporaryFolder } = {}) => {
+    if (quitting) throw new Error('The suite is closing.');
+    if (foreground) open('pixelcut');
+    else ensureWindow('pixelcut', { background: true });
+    if (!winOf('pixelcut')) throw new Error('Could not open Pixelcut Studio.');
+    pixelcut.queueSuiteTransfer(files, temporaryFolder);
+});
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {

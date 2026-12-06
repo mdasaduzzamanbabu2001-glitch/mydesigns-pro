@@ -6,6 +6,7 @@ const picker = byId('image-file');
 const pick = byId('pick');
 const run = byId('run');
 const save = byId('save');
+const sendPixelcut = byId('send-to-pixelcut');
 const zone = byId('drop-zone');
 const original = byId('original-preview');
 const output = byId('result-preview');
@@ -19,18 +20,23 @@ const batchMode = byId('batch-mode');
 const batchChoose = byId('batch-choose');
 const batchStart = byId('batch-start');
 const batchOpen = byId('batch-open');
+const batchTransferMode = byId('batch-transfer-mode');
 const batchProgress = byId('batch-progress');
 const batchBar = byId('batch-bar');
 const batchStatus = byId('batch-status');
 const batchErrors = byId('batch-errors');
+const stopSingle = byId('stop-single');
+const stopBatch = byId('stop-batch');
 const imageTypes = ['image/png', 'image/jpeg', 'image/webp'];
 
 let file;
 let busy = false;
 let runningUpscale = false;
 let runningBatch = false;
+let stopRequested = false;
 let selectedBatch = null;
 let batchOutputReady = false;
+let singleSent = false;
 
 function showProgress(stage, percent) {
     if (Number.isFinite(percent)) {
@@ -43,7 +49,7 @@ function showProgress(stage, percent) {
 }
 
 window.api.onUpscaleProgress(({ stage, percent }) => {
-    if (runningUpscale) showProgress(stage, percent);
+    if (runningUpscale && !stopRequested) showProgress(stage, percent);
 });
 
 function showStatus(message, error = false) {
@@ -58,10 +64,16 @@ function setBusy(value) {
     singleMode.disabled = value;
     batchMode.disabled = value;
     batchChoose.disabled = value;
+    batchTransferMode.disabled = value;
     batchStart.disabled = value || !selectedBatch?.count;
     batchOpen.disabled = value || !batchOutputReady;
     run.disabled = value || !file;
+    stopSingle.hidden = !runningUpscale;
+    stopBatch.hidden = !runningBatch;
+    stopSingle.disabled = stopRequested;
+    stopBatch.disabled = stopRequested;
     save.disabled = value || output.hidden;
+    sendPixelcut.disabled = value || output.hidden || singleSent;
 }
 
 function clearPreview(image, sizeId) {
@@ -84,6 +96,8 @@ function resetOutput(message = 'Result will appear here') {
     byId('result-prompt').hidden = false;
     byId('result-message').textContent = message;
     save.disabled = true;
+    singleSent = false;
+    sendPixelcut.disabled = true;
 }
 
 function selectFile(candidate) {
@@ -148,16 +162,24 @@ form.addEventListener('submit', async event => {
     resetOutput();
     byId('result-prompt').hidden = true;
     progressPanel.hidden = false;
+    stopRequested = false;
     runningUpscale = true;
     showProgress('Preparing image');
     setBusy(true);
     showStatus(mode.value === 'local' ? 'Processing locally with Upscayl Lite…' : 'Processing on the DeepAI website…');
     try {
-        const response = await window.api.upscale({
-            mode: mode.value,
-            type: file.type,
-            bytes: new Uint8Array(await file.arrayBuffer())
-        });
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        if (stopRequested) {
+            resetOutput();
+            showStatus('Upscaling stopped.');
+            return;
+        }
+        const response = await window.api.upscale({ mode: mode.value, type: file.type, bytes });
+        if (response.stopped) {
+            resetOutput();
+            showStatus('Upscaling stopped.');
+            return;
+        }
         showPreview(output, 'result-size', new Blob([response.bytes], { type: response.type }));
         byId('result-prompt').hidden = true;
         showStatus('Upscale complete · 100%.');
@@ -166,6 +188,7 @@ form.addEventListener('submit', async event => {
         showStatus(error.message.replace(/^.*?Error: /, ''), true);
     } finally {
         runningUpscale = false;
+        stopRequested = false;
         progressPanel.hidden = true;
         setBusy(false);
     }
@@ -176,6 +199,21 @@ save.addEventListener('click', async () => {
     setBusy(true);
     try {
         if (await window.api.saveUpscaledImage(file?.name)) showStatus('Image saved.');
+    } catch (error) {
+        showStatus(error.message.replace(/^.*?Error: /, ''), true);
+    } finally {
+        setBusy(false);
+    }
+});
+
+sendPixelcut.addEventListener('click', async () => {
+    if (busy || output.hidden || singleSent) return;
+    setBusy(true);
+    showStatus('Sending to Pixelcut…');
+    try {
+        if (!await window.api.sendToPixelcut(file?.name)) throw new Error('Create an upscaled image first.');
+        singleSent = true;
+        showStatus('Queued in Pixelcut.');
     } catch (error) {
         showStatus(error.message.replace(/^.*?Error: /, ''), true);
     } finally {
@@ -218,13 +256,14 @@ batchChoose.addEventListener('click', async () => {
 });
 
 window.api.onBatchProgress(({ file, stage, completed, failed, total, percent }) => {
-    if (!runningBatch) return;
+    if (!runningBatch || stopRequested) return;
     batchBar.value = percent;
     showBatchStatus(`${completed + failed}/${total} processed · ${percent}% · ${stage}: ${file}`);
 });
 
 batchStart.addEventListener('click', async () => {
     if (busy || !selectedBatch?.count) return;
+    stopRequested = false;
     runningBatch = true;
     setBusy(true);
     batchErrors.hidden = true;
@@ -232,25 +271,51 @@ batchStart.addEventListener('click', async () => {
     batchBar.value = 0;
     showBatchStatus('Preparing batch…');
     try {
-        const summary = await window.api.runBatch();
-        batchBar.value = 100;
-        batchOutputReady = true;
+        const summary = await window.api.runBatch(batchTransferMode.value);
+        if (summary.stopped) batchProgress.hidden = true;
+        else batchBar.value = 100;
+        batchOutputReady = Boolean(summary.output);
         const skipped = summary.failed ? ` · ${summary.failed} failed` : '';
-        showBatchStatus(`Saved ${summary.completed}/${summary.total} PNG images${skipped}.`, summary.failed > 0);
-        batchErrors.replaceChildren(...summary.failureDetails.map(message => {
+        const prefix = summary.stopped ? 'Batch stopped. ' : '';
+        const sent = summary.transferred ? ` · ${summary.transferred} queued in Pixelcut` : '';
+        showBatchStatus(`${prefix}Saved ${summary.completed}/${summary.total} PNG images${skipped}${sent}.`,
+            summary.failed > 0 || Boolean(summary.transferIssue));
+        const errors = [...summary.failureDetails];
+        if (summary.transferIssue) errors.push('Pixelcut transfer: ' + summary.transferIssue);
+        batchErrors.replaceChildren(...errors.map(message => {
             const item = document.createElement('li');
             item.textContent = message;
             return item;
         }));
-        batchErrors.hidden = !summary.failureDetails.length;
+        batchErrors.hidden = !errors.length;
     } catch (error) {
         batchProgress.hidden = true;
         showBatchStatus(error.message.replace(/^.*?Error: /, ''), true);
     } finally {
         runningBatch = false;
+        stopRequested = false;
         setBusy(false);
     }
 });
+
+async function requestStop() {
+    if (stopRequested || (!runningUpscale && !runningBatch)) return;
+    stopRequested = true;
+    setBusy(true);
+    const show = runningBatch ? showBatchStatus : showStatus;
+    show('Stopping…');
+    try {
+        await window.api.stopUpscale();
+    } catch (error) {
+        if (!runningUpscale && !runningBatch) return;
+        stopRequested = false;
+        setBusy(true);
+        show(error.message.replace(/^.*?Error: /, ''), true);
+    }
+}
+
+stopSingle.addEventListener('click', requestStop);
+stopBatch.addEventListener('click', requestStop);
 
 batchOpen.addEventListener('click', async () => {
     try {
