@@ -68,6 +68,8 @@ function setBusy(value) {
     batchStart.disabled = value || !selectedBatch?.count;
     batchOpen.disabled = value || !batchOutputReady;
     run.disabled = value || !file;
+    byId('run-action').hidden = runningUpscale;
+    byId('result-actions').hidden = output.hidden;
     stopSingle.hidden = !runningUpscale;
     stopBatch.hidden = !runningBatch;
     stopSingle.disabled = stopRequested;
@@ -80,6 +82,7 @@ function clearPreview(image, sizeId) {
     if (image.hasAttribute('src')) URL.revokeObjectURL(image.src);
     image.removeAttribute('src');
     image.hidden = true;
+    image.parentElement.classList.remove('has-image');
     byId(sizeId).textContent = '';
 }
 
@@ -89,12 +92,15 @@ function showPreview(image, sizeId, blob) {
     };
     image.src = URL.createObjectURL(blob);
     image.hidden = false;
+    image.parentElement.classList.add('has-image');
 }
 
-function resetOutput(message = 'Result will appear here') {
+function resetOutput() {
     clearPreview(output, 'result-size');
     byId('result-prompt').hidden = false;
-    byId('result-message').textContent = message;
+    byId('result-message').textContent = file ? 'Ready to upscale' : 'Choose an image to get started';
+    byId('run-label').textContent = 'Upscale Image';
+    byId('result-actions').hidden = true;
     save.disabled = true;
     singleSent = false;
     sendPixelcut.disabled = true;
@@ -123,6 +129,7 @@ original.addEventListener('error', () => {
     byId('file-name').textContent = 'No image selected';
     byId('file-name').title = '';
     file = undefined;
+    resetOutput();
     run.disabled = true;
     showStatus('This image could not be opened.', true);
 });
@@ -182,6 +189,7 @@ form.addEventListener('submit', async event => {
         }
         showPreview(output, 'result-size', new Blob([response.bytes], { type: response.type }));
         byId('result-prompt').hidden = true;
+        byId('run-label').textContent = 'Upscale Again';
         showStatus('Upscale complete · 100%.');
     } catch (error) {
         resetOutput();
@@ -222,7 +230,7 @@ sendPixelcut.addEventListener('click', async () => {
 });
 
 function showBatchMode(enabled) {
-    byId('single-panel').hidden = enabled;
+    form.hidden = enabled;
     byId('batch-panel').hidden = !enabled;
     singleMode.setAttribute('aria-pressed', String(!enabled));
     batchMode.setAttribute('aria-pressed', String(enabled));
