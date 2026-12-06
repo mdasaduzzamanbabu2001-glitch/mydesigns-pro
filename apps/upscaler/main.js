@@ -1,7 +1,8 @@
 'use strict';
 
-const { BrowserWindow, dialog, ipcMain, session } = require('electron');
+const { BrowserWindow, dialog, ipcMain, session, shell } = require('electron');
 const fs = require('node:fs/promises');
+const { COPYFILE_EXCL } = require('node:fs').constants;
 const path = require('node:path');
 const { runLocalModel } = require('./local-model');
 
@@ -19,6 +20,9 @@ let processing = false;
 let saving = false;
 let result = null;
 let controller = null;
+let batchFolder = null;
+let lastOutputFolder = null;
+const BATCH_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp']);
 
 function assertStudio(event) {
     if (!win || win.isDestroyed() || event.sender !== win.webContents ||
@@ -176,7 +180,7 @@ async function upscale(event, request) {
 
 async function saveResult(event, originalName) {
     assertStudio(event);
-    if (saving || !result) return false;
+    if (processing || saving || !result) return false;
     const { bytes, extension } = result;
     const base = path.parse(String(originalName || '').replace(/[\\/<>:"|?*\x00-\x1f]/g, '_')).name.slice(0, 120);
     saving = true;
@@ -194,12 +198,130 @@ async function saveResult(event, originalName) {
     }
 }
 
+async function listBatchImages(folder) {
+    const entries = await fs.readdir(folder, { withFileTypes: true });
+    return entries.filter(entry => entry.isFile() && BATCH_EXTENSIONS.has(path.extname(entry.name).toLowerCase()))
+        .map(entry => entry.name).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+}
+
+async function chooseBatchFolder(event) {
+    assertStudio(event);
+    if (processing || saving) return null;
+    const selection = await dialog.showOpenDialog(win, { title: 'Choose a folder of images', properties: ['openDirectory'] });
+    if (selection.canceled || !selection.filePaths.length) return null;
+    const input = await fs.realpath(selection.filePaths[0]);
+    const parent = path.dirname(input);
+    const output = path.join(parent, '4x Output Folder');
+    if (input === parent || input.toLowerCase() === output.toLowerCase()) {
+        throw new Error('Choose an input folder beside which the output folder can be created.');
+    }
+    const count = (await listBatchImages(input)).length;
+    batchFolder = { input, output };
+    lastOutputFolder = null;
+    return { input, output, count };
+}
+
+async function writeBatchImage(tempFile, folder, original, bytes) {
+    await fs.writeFile(tempFile, bytes, { mode: 0o600 });
+    const base = Array.from(path.parse(original).name).slice(0, 60).join('');
+    for (let suffix = 1; ; suffix++) {
+        const name = base + '-4x' + (suffix > 1 ? '-' + suffix : '') + '.png';
+        try {
+            await fs.copyFile(tempFile, path.join(folder, name), COPYFILE_EXCL);
+            return;
+        } catch (error) {
+            if (error.code !== 'EEXIST') throw error;
+        }
+    }
+}
+
+async function runBatch(event) {
+    assertStudio(event);
+    if (processing || saving) throw new Error('Wait for the current action to finish.');
+    if (!batchFolder) throw new Error('Choose an image folder first.');
+
+    const { input, output } = batchFolder;
+    processing = true;
+    const job = new AbortController();
+    controller = job;
+    const failureDetails = [];
+    let completed = 0;
+    let failed = 0;
+    let tempDir;
+    const notify = progress => {
+        try {
+            if (!event.sender.isDestroyed()) event.sender.send('upscaler:batch-progress', progress);
+        } catch (_) {}
+    };
+    try {
+        const images = await listBatchImages(input);
+        if (!images.length) throw new Error('This folder contains no PNG, JPG or WebP images.');
+        try { await fs.mkdir(output); } catch (error) { if (error.code !== 'EEXIST') throw error; }
+        const target = await fs.lstat(output);
+        if (!target.isDirectory() || target.isSymbolicLink()) {
+            throw new Error('“4x Output Folder” must be a regular folder beside the input folder.');
+        }
+        lastOutputFolder = output;
+        tempDir = await fs.mkdtemp(path.join(output, '.batch-'));
+        const tempFile = path.join(tempDir, 'image.png');
+        for (const [index, file] of images.entries()) {
+            job.signal.throwIfAborted();
+            let percent = 0;
+            const report = (stage, tilePercent = percent) => {
+                percent = tilePercent;
+                notify({ file, stage, completed, failed, total: images.length,
+                    percent: Math.floor((index * 100 + percent) / images.length) });
+            };
+            report('Preparing image');
+            const image = AbortSignal.any([job.signal, AbortSignal.timeout(10 * 60_000)]);
+            try {
+                const source = path.join(input, file);
+                const info = await fs.lstat(source);
+                if (!info.isFile() || !info.size || info.size > MAX_INPUT) throw new Error('Image is empty or exceeds 20 MB.');
+                const bytes = await fs.readFile(source, { signal: image });
+                if (bytes.length > MAX_INPUT) throw new Error('Image exceeds 20 MB.');
+                const extension = path.extname(file).slice(1).toLowerCase();
+                const result = await runLocalModel(bytes, extension === 'jpeg' ? 'jpg' : extension, image, MAX_OUTPUT, report);
+                job.signal.throwIfAborted();
+                await writeBatchImage(tempFile, output, file, result.bytes);
+                completed++;
+            } catch (error) {
+                job.signal.throwIfAborted();
+                failed++;
+                if (failureDetails.length < 10) {
+                    failureDetails.push(file + ': ' + (image.aborted ? 'Timed out.' : error.message));
+                }
+            }
+            report('Finished image', 100);
+        }
+        return { completed, failed, total: images.length, output, failureDetails };
+    } finally {
+        if (tempDir) await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+        controller = null;
+        processing = false;
+    }
+}
+
+async function openBatchOutput(event) {
+    assertStudio(event);
+    if (!lastOutputFolder) return false;
+    const error = await shell.openPath(lastOutputFolder);
+    if (error) throw new Error('Could not open the output folder.');
+    return true;
+}
+
+ipcMain.handle('upscaler:batch-select', chooseBatchFolder);
+ipcMain.handle('upscaler:batch-run', runBatch);
+ipcMain.handle('upscaler:batch-open', openBatchOutput);
+
 ipcMain.handle('upscaler:run', upscale);
 ipcMain.handle('upscaler:save', saveResult);
 
 function cleanup() {
     controller?.abort();
     result = null;
+    batchFolder = null;
+    lastOutputFolder = null;
 }
 
 function createWindow() {

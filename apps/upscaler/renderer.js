@@ -14,11 +14,23 @@ const mode = byId('mode');
 const progressPanel = byId('upscale-progress');
 const progressBar = byId('progress-bar');
 const progressLabel = byId('progress-label');
+const singleMode = byId('single-mode');
+const batchMode = byId('batch-mode');
+const batchChoose = byId('batch-choose');
+const batchStart = byId('batch-start');
+const batchOpen = byId('batch-open');
+const batchProgress = byId('batch-progress');
+const batchBar = byId('batch-bar');
+const batchStatus = byId('batch-status');
+const batchErrors = byId('batch-errors');
 const imageTypes = ['image/png', 'image/jpeg', 'image/webp'];
 
 let file;
 let busy = false;
 let runningUpscale = false;
+let runningBatch = false;
+let selectedBatch = null;
+let batchOutputReady = false;
 
 function showProgress(stage, percent) {
     if (Number.isFinite(percent)) {
@@ -43,6 +55,11 @@ function setBusy(value) {
     busy = value;
     pick.disabled = value;
     mode.disabled = value;
+    singleMode.disabled = value;
+    batchMode.disabled = value;
+    batchChoose.disabled = value;
+    batchStart.disabled = value || !selectedBatch?.count;
+    batchOpen.disabled = value || !batchOutputReady;
     run.disabled = value || !file;
     save.disabled = value || output.hidden;
 }
@@ -163,5 +180,82 @@ save.addEventListener('click', async () => {
         showStatus(error.message.replace(/^.*?Error: /, ''), true);
     } finally {
         setBusy(false);
+    }
+});
+
+function showBatchMode(enabled) {
+    byId('single-panel').hidden = enabled;
+    byId('batch-panel').hidden = !enabled;
+    singleMode.setAttribute('aria-pressed', String(!enabled));
+    batchMode.setAttribute('aria-pressed', String(enabled));
+}
+
+function showBatchStatus(message, error = false) {
+    batchStatus.textContent = message;
+    batchStatus.toggleAttribute('data-error', error);
+}
+
+singleMode.addEventListener('click', () => showBatchMode(false));
+batchMode.addEventListener('click', () => showBatchMode(true));
+
+batchChoose.addEventListener('click', async () => {
+    setBusy(true);
+    try {
+        const selection = await window.api.selectBatchFolder();
+        if (!selection) return;
+        selectedBatch = selection;
+        batchOutputReady = false;
+        byId('batch-input').textContent = selection.input;
+        byId('batch-output').textContent = selection.output;
+        batchProgress.hidden = true;
+        batchErrors.hidden = true;
+        showBatchStatus(selection.count ? selection.count + ' images ready.' : 'No supported images found.');
+    } catch (error) {
+        showBatchStatus(error.message.replace(/^.*?Error: /, ''), true);
+    } finally {
+        setBusy(false);
+    }
+});
+
+window.api.onBatchProgress(({ file, stage, completed, failed, total, percent }) => {
+    if (!runningBatch) return;
+    batchBar.value = percent;
+    showBatchStatus(`${completed + failed}/${total} processed · ${percent}% · ${stage}: ${file}`);
+});
+
+batchStart.addEventListener('click', async () => {
+    if (busy || !selectedBatch?.count) return;
+    runningBatch = true;
+    setBusy(true);
+    batchErrors.hidden = true;
+    batchProgress.hidden = false;
+    batchBar.value = 0;
+    showBatchStatus('Preparing batch…');
+    try {
+        const summary = await window.api.runBatch();
+        batchBar.value = 100;
+        batchOutputReady = true;
+        const skipped = summary.failed ? ` · ${summary.failed} failed` : '';
+        showBatchStatus(`Saved ${summary.completed}/${summary.total} PNG images${skipped}.`, summary.failed > 0);
+        batchErrors.replaceChildren(...summary.failureDetails.map(message => {
+            const item = document.createElement('li');
+            item.textContent = message;
+            return item;
+        }));
+        batchErrors.hidden = !summary.failureDetails.length;
+    } catch (error) {
+        batchProgress.hidden = true;
+        showBatchStatus(error.message.replace(/^.*?Error: /, ''), true);
+    } finally {
+        runningBatch = false;
+        setBusy(false);
+    }
+});
+
+batchOpen.addEventListener('click', async () => {
+    try {
+        await window.api.openBatchOutput();
+    } catch (error) {
+        showBatchStatus(error.message.replace(/^.*?Error: /, ''), true);
     }
 });
