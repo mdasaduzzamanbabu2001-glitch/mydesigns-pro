@@ -14,7 +14,8 @@ const vm = require('vm');
 
 const ROOT = __dirname;
 const DEFAULT_REPO = { owner: 'mdasaduzzamanbabu2001-glitch', repo: 'pixelcut-pro' };
-const CHECK_EVERY_MS = 30 * 1000;   // background re-check every 30 seconds (the first check runs instantly at start)
+const FAST_WINDOWS_UPDATES = process.platform === 'win32';
+const CHECK_EVERY_MS = (FAST_WINDOWS_UPDATES ? 5 : 30) * 1000;
 const STAGE_UPDATES_IN_BACKGROUND = true;   // true = while the app is open, a new version is downloaded quietly (NO restart); it installs the next time the app is opened
 const SESSION_PARTITIONS = ['persist:pixelcut_pro', 'persist:mydesigns_pro'];
 const COOKIE_LIFETIME_S = 60 * 60 * 24 * 365;
@@ -135,6 +136,7 @@ function httpsGet(urlStr, timeoutMs = 20000, redirects = 4) {
             if (res.statusCode !== 200) { res.resume(); return reject(new Error('HTTP ' + res.statusCode + ' for ' + u.pathname)); }
             const chunks = [];
             res.on('data', (c) => chunks.push(c));
+            res.on('error', reject);
             res.on('end', () => resolve(Buffer.concat(chunks)));
         });
         req.setTimeout(timeoutMs, () => req.destroy(new Error('Network timeout')));
@@ -142,7 +144,10 @@ function httpsGet(urlStr, timeoutMs = 20000, redirects = 4) {
     });
 }
 // Overridable (used by tests)
-let fetchRepoFile = async function (rel) {
+let fetchRepoFile = async function (rel, revision) {
+    if (revision) {
+        return httpsGet(`https://raw.githubusercontent.com/${revision.owner}/${revision.repo}/${revision.sha}/${rel}`);
+    }
     const { owner, repo } = ownerRepo();
     let lastErr;
     for (const branch of ['main', 'master']) {
@@ -151,6 +156,36 @@ let fetchRepoFile = async function (rel) {
     }
     throw lastErr || new Error('Download failed: ' + rel);
 };
+
+async function resolveUpdateRevision() {
+    if (!FAST_WINDOWS_UPDATES) return undefined;
+    const { owner, repo } = ownerRepo();
+    const data = await httpsGet(
+        `https://github.com/${owner}/${repo}.git/info/refs?service=git-upload-pack`, 3500
+    );
+    const refs = new Map();
+    for (let offset = 0; offset + 4 <= data.length;) {
+        const length = Number.parseInt(data.toString('ascii', offset, offset + 4), 16);
+        if (length === 0) {
+            offset += 4;
+            continue;
+        }
+        if (!(length >= 4) || offset + length > data.length) break;
+        const line = data.toString('ascii', offset + 4, offset + length);
+        const match = /^([a-f0-9]{40}) (refs\/heads\/(?:main|master))(?=[\0\n]|$)/.exec(line);
+        if (match) refs.set(match[2], match[1]);
+        offset += length;
+    }
+    const sha = refs.get('refs/heads/main') || refs.get('refs/heads/master');
+    if (!sha) throw new Error('Could not resolve the GitHub update branch');
+    return { owner, repo, sha };
+}
+
+async function readRemoteUpdate() {
+    const revision = await resolveUpdateRevision();
+    const remote = JSON.parse((await fetchRepoFile('package.json', revision)).toString('utf8'));
+    return { remote, revision };
+}
 
 function validate(rel, kind, buf) {
     if (!buf || !buf.length) throw new Error('Empty file: ' + rel);
@@ -169,15 +204,19 @@ function writeAtomic(rel, buf) {
 }
 
 // Download everything first and validate it (nothing is written to the app folder here).
-async function downloadAll(onProgress) {
+async function downloadAll(onProgress, revision) {
     const all = SUITE_FILES.concat(ROOT_FILES);
     const got = {};
-    for (let i = 0; i < all.length; i++) {
-        const [rel, kind] = all[i];
-        if (onProgress) onProgress(rel, Math.round(((i + 1) / all.length) * 100));
-        const buf = await fetchRepoFile(rel);
-        validate(rel, kind, buf);
-        got[rel] = buf;
+    let completed = 0;
+    const batchSize = revision ? 5 : 1;
+    for (let i = 0; i < all.length; i += batchSize) {
+        await Promise.all(all.slice(i, i + batchSize).map(async ([rel, kind]) => {
+            if (!revision && onProgress) onProgress(rel, Math.round(((i + 1) / all.length) * 100));
+            const buf = await fetchRepoFile(rel, revision);
+            validate(rel, kind, buf);
+            got[rel] = buf;
+            if (revision && onProgress) onProgress(rel, Math.round((++completed / all.length) * 100));
+        }));
     }
     // keep this install's own repo url (same behaviour as the old updaters)
     const pkg = JSON.parse(got['package.json'].toString('utf8'));
@@ -198,9 +237,9 @@ function writeAll(got, pkg, fromVersion) {
         notes: String(pkg.updateNotes || '')
     });
 }
-async function syncAll(onProgress) {
+async function syncAll(onProgress, revision) {
     const fromVersion = localPkg().version;
-    const { got, pkg } = await downloadAll(onProgress);
+    const { got, pkg } = await downloadAll(onProgress, revision);
     writeAll(got, pkg, fromVersion);
     return pkg;
 }
@@ -241,11 +280,11 @@ async function firstRunSetup() {
 // restarted, so a running batch is safe. The next time the app is opened, the staged files are installed first.
 const PENDING_DIR = () => path.join(VAULT_DIR(), 'pending-update');
 let staging = false, stagedVersion = null;
-async function stageUpdate(version) {
+async function stageUpdate(version, revision) {
     if (!STAGE_UPDATES_IN_BACKGROUND || !app.isPackaged || staging || stagedVersion === version) return false;
     staging = true;
     try {
-        const { got } = await downloadAll();
+        const { got } = await downloadAll(undefined, revision);
         fs.rmSync(PENDING_DIR(), { recursive: true, force: true });
         const dir = path.join(PENDING_DIR(), String(version));
         for (const [rel] of SUITE_FILES.concat(ROOT_FILES)) {
@@ -307,13 +346,14 @@ function splashHtml(msg, pct) {
 }
 async function startupAutoUpdate() {
     if (!AUTO_UPDATE_AT_START || !app.isPackaged) return false;
-    let remote;
+    let update;
     try {
-        remote = JSON.parse((await Promise.race([
-            fetchRepoFile('package.json'),
+        update = await Promise.race([
+            readRemoteUpdate(),
             new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), AUTO_UPDATE_TIMEOUT_MS))
-        ])).toString('utf8'));
+        ]);
     } catch (e) { return false; }                       // offline / slow -> just start the app
+    const { remote, revision } = update;
     const local = localPkg();
     if (!isNewer(local.version, remote.version)) return false;
     await app.whenReady();
@@ -322,7 +362,7 @@ async function startupAutoUpdate() {
         win = new BrowserWindow({ width: 420, height: 170, frame: false, resizable: false, alwaysOnTop: true, show: true, backgroundColor: '#0b1220' });
         await win.loadURL(splashHtml('Updating to v' + remote.version + '...', 3));
         syncMode = 'auto';
-        await syncAll((rel, pct) => { if (win && !win.isDestroyed()) win.loadURL(splashHtml('Updating to v' + remote.version + '...', pct)).catch(() => {}); });
+        await syncAll((rel, pct) => { if (win && !win.isDestroyed()) win.loadURL(splashHtml('Updating to v' + remote.version + '...', pct)).catch(() => {}); }, revision);
         if (win && !win.isDestroyed()) win.loadURL(splashHtml('Update complete. Restarting...', 100)).catch(() => {});
         await new Promise((r) => setTimeout(r, 700));
         app.relaunch();
@@ -451,7 +491,7 @@ async function checkForUpdate(isManual, preferred) {
     checking = true;
     lastCheckAt = Date.now();
     try {
-        const remote = JSON.parse((await fetchRepoFile('package.json')).toString('utf8'));
+        const { remote, revision } = await readRemoteUpdate();
         const local = localPkg();
         if (isNewer(local.version, remote.version)) {
             pendingInfo = {
@@ -463,7 +503,7 @@ async function checkForUpdate(isManual, preferred) {
             if (isManual) {
                 notify('update-available', pendingInfo, preferred);          // user clicked the Update button -> themed modal
             } else if (STAGE_UPDATES_IN_BACKGROUND && app.isPackaged) {
-                stageUpdate(remote.version);                                  // hidden background download, no restart
+                stageUpdate(remote.version, revision);                                  // hidden background download, no restart
             } else if (modalShownFor !== remote.version) {
                 modalShownFor = remote.version;                              // dev mode / staging off -> quiet toast only
                 notifyAll('update-status', { type: 'toast', message: '⬇️ Update v' + remote.version + ' is ready. It installs automatically next time you open the app (or click "Update Available").' });
@@ -479,8 +519,9 @@ async function performUpdate(preferred) {
     if (updating) return;
     updating = true;
     try {
+        const revision = await resolveUpdateRevision();
         syncMode = 'manual';
-        await syncAll((rel, pct) => notify('update-status', { type: 'progress', message: '📥 Syncing files (' + pct + '%)...' }, preferred));
+        await syncAll((rel, pct) => notify('update-status', { type: 'progress', message: '📥 Syncing files (' + pct + '%)...' }, preferred), revision);
         notify('update-status', { type: 'progress', message: '✅ Update complete! Restarting app now...' }, preferred);
         await flushSessions();                 // save logins to disk BEFORE restarting
         await new Promise((r) => setTimeout(r, 500));
