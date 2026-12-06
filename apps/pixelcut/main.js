@@ -2098,7 +2098,7 @@ function isPixelcutRenderer(event) {
         event.senderFrame === mainWindow.webContents.mainFrame;
 }
 
-ipcMain.handle('pixelcut:take-transfer', event => {
+__suiteRealIpc.handle('pixelcut:take-transfer', event => {
     if (!isPixelcutRenderer(event) || suiteTransfer || isAutomationRunning || !suiteTransferQueue.length) return null;
     suiteTransfer = suiteTransferQueue.shift();
     suiteTransfer.state = 'claimed';
@@ -2107,7 +2107,7 @@ ipcMain.handle('pixelcut:take-transfer', event => {
     })) };
 });
 
-ipcMain.handle('pixelcut:run-transfer', async (event, id) => {
+__suiteRealIpc.handle('pixelcut:run-transfer', async (event, id) => {
     if (!isPixelcutRenderer(event) || suiteTransfer?.id !== id || suiteTransfer.state !== 'claimed' ||
         isAutomationRunning) return false;
     const job = suiteTransfer;
@@ -2125,7 +2125,7 @@ ipcMain.handle('pixelcut:run-transfer', async (event, id) => {
     return true;
 });
 
-ipcMain.handle('pixelcut:finish-transfer', (event, id) => {
+__suiteRealIpc.handle('pixelcut:finish-transfer', (event, id) => {
     if (!isPixelcutRenderer(event) || suiteTransfer?.id !== id || suiteTransfer.state === 'running') return;
     const job = suiteTransfer;
     suiteTransfer = null;

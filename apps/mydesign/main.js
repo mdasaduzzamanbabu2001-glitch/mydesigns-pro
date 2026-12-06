@@ -67,12 +67,24 @@ let stopRequested = false; // [STOP] set by the Stop button
 function makeStopError() { const e = new Error('Stopped by user'); e.isStop = true; return e; }
 const stripEmojis = (str) => String(str || '').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').replace(/\s{2,}/g, ' ').trim();
 
-const FINAL_DESIGNS_FOLDER = path.join(os.homedir(), 'Desktop', 'Final_Designs');
+function finalDesignsFolder() {
+    let lastError;
+    for (const location of ['desktop', 'downloads', 'userData']) {
+        try {
+            const folder = path.join(app.getPath(location), 'Final_Designs');
+            fs.mkdirSync(folder, { recursive: true });
+            return folder;
+        } catch (error) {
+            lastError = error;
+        }
+    }
+    throw lastError;
+}
+const FINAL_DESIGNS_FOLDER = finalDesignsFolder();
 const WORK_TEMP_DIR = path.join(app.getPath('userData'), 'mydesigns_temp_work');
 const WORKER_HTML_PATH = path.join(WORK_TEMP_DIR, 'mydesigns_worker.html');
 const STEALTH_PRELOAD_PATH = path.join(WORK_TEMP_DIR, 'mydesigns_stealth_preload.js');
 
-if (!fs.existsSync(FINAL_DESIGNS_FOLDER)) fs.mkdirSync(FINAL_DESIGNS_FOLDER, { recursive: true });
 if (!fs.existsSync(WORK_TEMP_DIR)) fs.mkdirSync(WORK_TEMP_DIR, { recursive: true });
 
 // ==========================================================

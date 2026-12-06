@@ -196,7 +196,6 @@ let fetchRepoFile = async function (rel, revision) {
 };
 
 async function resolveUpdateRevision() {
-    if (!FAST_WINDOWS_UPDATES) return undefined;
     const { owner, repo } = ownerRepo();
     const data = await httpsGet(
         `https://github.com/${owner}/${repo}.git/info/refs?service=git-upload-pack`, 3500
@@ -270,22 +269,115 @@ async function downloadAll(onProgress, revision) {
     got['package.json'] = Buffer.from(JSON.stringify(pkg, null, 2), 'utf8');
     return { got, pkg };
 }
-// Write the downloaded files into the app folder (package.json last) and log it in the Update History.
+const recoveryDir = () => path.join(VAULT_DIR(), 'update-recovery');
+const recoveryFile = () => path.join(recoveryDir(), 'state.json');
+const blockedUpdateFile = () => path.join(VAULT_DIR(), 'blocked-update.json');
+
+function fileBytes(target) {
+    try { return fs.readFileSync(target); }
+    catch (error) {
+        if (error.code === 'ENOENT') return null;
+        throw error;
+    }
+}
+
+function isBlockedUpdate(version) {
+    try { return JSON.parse(fs.readFileSync(blockedUpdateFile(), 'utf8')).version === version; }
+    catch (_) { return false; }
+}
+
+function readRecovery() {
+    const raw = fileBytes(recoveryFile());
+    return raw ? JSON.parse(raw.toString('utf8')) : null;
+}
+
+function prepareRecovery(files, got, history) {
+    const vault = VAULT_DIR();
+    fs.mkdirSync(vault, { recursive: true });
+    const temporary = fs.mkdtempSync(path.join(vault, 'update-backup-'));
+    try {
+        const entries = [];
+        for (const rel of files) {
+            const previous = fileBytes(path.join(ROOT, rel));
+            if (previous?.equals(got[rel])) continue;
+            entries.push({ rel, existed: previous !== null });
+            if (previous !== null) {
+                const destination = path.join(temporary, 'app', rel);
+                fs.mkdirSync(path.dirname(destination), { recursive: true });
+                fs.writeFileSync(destination, previous);
+            }
+        }
+        const backup = { history, entries, attempted: false };
+        fs.writeFileSync(path.join(temporary, 'state.json'), JSON.stringify(backup));
+        fs.renameSync(temporary, recoveryDir());
+        return backup;
+    } finally {
+        fs.rmSync(temporary, { recursive: true, force: true });
+    }
+}
+
+function restoreUpdate(backup, reason) {
+    for (const { rel, existed } of backup.entries) {
+        if (rel.split('/').some(segment => !/^[a-zA-Z0-9_.-]+$/.test(segment) ||
+            segment === '..' || segment === '.')) throw new Error('Invalid recovery path.');
+        const target = path.join(ROOT, rel);
+        if (existed) {
+            const previous = fs.readFileSync(path.join(recoveryDir(), 'app', rel));
+            if (!fileBytes(target)?.equals(previous)) writeAtomic(rel, previous);
+        } else {
+            fs.rmSync(target, { force: true });
+        }
+    }
+    fs.writeFileSync(blockedUpdateFile(), JSON.stringify({ version: backup.history.to, reason }));
+    fs.rmSync(recoveryDir(), { recursive: true, force: true });
+}
+
+function updateTrial() {
+    const backup = readRecovery();
+    if (!backup) return null;
+    const version = localPkg().version;
+    if (version !== backup.history.from && version !== backup.history.to) {
+        // A separate installer replaced this update.
+        fs.rmSync(recoveryDir(), { recursive: true, force: true });
+        return null;
+    }
+    if (backup.attempted || version !== backup.history.to) {
+        restoreUpdate(backup, 'The application did not finish opening after the update.');
+        return { restored: true, version: backup.history.from };
+    }
+    backup.attempted = true;
+    const temporary = recoveryFile() + '.tmp';
+    fs.writeFileSync(temporary, JSON.stringify(backup));
+    fs.renameSync(temporary, recoveryFile());
+    return backup;
+}
+
+// Save previous files before modifying any installed release. Write the version last.
 function writeAll(got, pkg, fromVersion) {
-    for (const [rel] of SUITE_FILES) writeAtomic(rel, got[rel]);
-    for (const [rel] of OPTIONAL_FILES) { if (got[rel]) writeAtomic(rel, got[rel]); }
-    for (const [rel] of ROOT_FILES) writeAtomic(rel, got[rel]); // package.json last
-    recordUpdate({
+    const files = SUITE_FILES.concat(OPTIONAL_FILES, ROOT_FILES).map(([rel]) => rel).filter(rel => got[rel]);
+    const history = {
         at: new Date().toISOString(),
         from: (syncMode === 'setup' && fromVersion === pkg.version) ? 'Old app' : String(fromVersion || '?'),
         to: String(pkg.version || '?'),
         mode: syncMode,
         notes: String(pkg.updateNotes || '')
-    });
+    };
+    const backup = app.isPackaged && suiteInstalled() && isNewer(fromVersion, pkg.version)
+        ? prepareRecovery(files, got, history) : null;
+    try {
+        for (const rel of files) {
+            if (!fileBytes(path.join(ROOT, rel))?.equals(got[rel])) writeAtomic(rel, got[rel]);
+        }
+    } catch (error) {
+        if (backup) restoreUpdate(backup, error.message);
+        throw error;
+    }
+    if (!backup) recordUpdate(history);
 }
-async function syncAll(onProgress, revision) {
+async function syncAll(onProgress, revision, expectedVersion) {
     const fromVersion = localPkg().version;
     const { got, pkg } = await downloadAll(onProgress, revision);
+    if (expectedVersion && pkg.version !== expectedVersion) throw new Error('The update version changed while downloading.');
     writeAll(got, pkg, fromVersion);
     return pkg;
 }
@@ -328,10 +420,11 @@ async function firstRunSetup() {
 const PENDING_DIR = () => path.join(VAULT_DIR(), 'pending-update');
 let staging = false, stagedVersion = null;
 async function stageUpdate(version, revision) {
-    if (!STAGE_UPDATES_IN_BACKGROUND || !app.isPackaged || staging || stagedVersion === version) return false;
+    if (!STAGE_UPDATES_IN_BACKGROUND || !app.isPackaged || staging || stagedVersion === version || isBlockedUpdate(version)) return false;
     staging = true;
     try {
-        const { got } = await downloadAll(undefined, revision);
+        const { got, pkg } = await downloadAll(undefined, revision);
+        if (pkg.version !== version) return false;
         fs.rmSync(PENDING_DIR(), { recursive: true, force: true });
         const dir = path.join(PENDING_DIR(), String(version));
         for (const rel of Object.keys(got)) {
@@ -359,7 +452,7 @@ function applyStagedUpdate() {
             const readyFile = path.join(dir, 'ready.json');
             if (!fs.existsSync(readyFile)) continue;
             const meta = JSON.parse(fs.readFileSync(readyFile, 'utf8'));
-            if (!isNewer(localPkg().version, meta.version)) continue;       // already installed some other way
+            if (!isNewer(localPkg().version, meta.version) || isBlockedUpdate(meta.version)) continue;
             const got = {};
             for (const [rel, kind] of SUITE_FILES.concat(ROOT_FILES)) {
                 got[rel] = fs.readFileSync(path.join(dir, rel));
@@ -372,58 +465,17 @@ function applyStagedUpdate() {
                 validate(rel, kind, got[rel]);
             }
             const pkg = JSON.parse(got['package.json'].toString('utf8'));
+            if (pkg.version !== meta.version) continue;
             syncMode = 'auto';
             writeAll(got, pkg, localPkg().version);
             result = String(meta.version);
+            break;
         }
         fs.rmSync(base, { recursive: true, force: true });
         return result;
     } catch (e) {
         try { fs.rmSync(PENDING_DIR(), { recursive: true, force: true }); } catch (err) {}
         return null;                                                          // broken staging -> ignore, start normally
-    }
-}
-
-// ---------- AUTO-UPDATE at start (no click needed) ----------
-// Every time the app opens it asks GitHub for the version. If it is newer, the files are downloaded and
-// installed BEFORE the window opens (a small "Updating..." screen), then the app restarts by itself.
-// Skipped for developers running `npm start` (app.isPackaged === false) so your working folder is never overwritten.
-const AUTO_UPDATE_AT_START = true;     // set to false to turn the automatic update-at-start OFF
-const AUTO_UPDATE_TIMEOUT_MS = 4000;
-function splashHtml(msg, pct) {
-    return 'data:text/html;charset=utf-8,' + encodeURIComponent(
-        '<body style="margin:0;font-family:Segoe UI,Arial;color:#e8eefb;background:#0b1220;display:flex;flex-direction:column;justify-content:center;height:100vh;padding:0 28px;box-sizing:border-box">' +
-        '<div style="font-size:17px;font-weight:700;margin-bottom:6px">Pro Tool <span style="color:#7dd3fc">Suite</span></div>' +
-        '<div style="font-size:13px;color:#94a3b8;margin-bottom:14px">' + msg + '</div>' +
-        '<div style="height:8px;background:#1e293b;border-radius:6px;overflow:hidden"><div style="height:100%;width:' + pct + '%;background:linear-gradient(90deg,#3390ec,#38bdf8)"></div></div></body>');
-}
-async function startupAutoUpdate() {
-    if (!AUTO_UPDATE_AT_START || !app.isPackaged) return false;
-    let update;
-    try {
-        update = await Promise.race([
-            readRemoteUpdate(),
-            new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), AUTO_UPDATE_TIMEOUT_MS))
-        ]);
-    } catch (e) { return false; }                       // offline / slow -> just start the app
-    const { remote, revision } = update;
-    const local = localPkg();
-    if (!isNewer(local.version, remote.version)) return false;
-    await app.whenReady();
-    let win = null;
-    try {
-        win = new BrowserWindow({ width: 420, height: 170, frame: false, resizable: false, alwaysOnTop: true, show: true, backgroundColor: '#0b1220' });
-        await win.loadURL(splashHtml('Updating to v' + remote.version + '...', 3));
-        syncMode = 'auto';
-        await syncAll((rel, pct) => { if (win && !win.isDestroyed()) win.loadURL(splashHtml('Updating to v' + remote.version + '...', pct)).catch(() => {}); }, revision);
-        if (win && !win.isDestroyed()) win.loadURL(splashHtml('Update complete. Restarting...', 100)).catch(() => {});
-        await new Promise((r) => setTimeout(r, 700));
-        app.relaunch();
-        app.quit();
-        return true;
-    } catch (e) {                                        // failed -> nothing was changed, open the current version
-        if (win && !win.isDestroyed()) win.destroy();
-        return false;
     }
 }
 
@@ -552,6 +604,10 @@ async function checkForUpdate(isManual, preferred) {
     try {
         const { remote, revision } = await readRemoteUpdate();
         const local = localPkg();
+        if (isBlockedUpdate(remote.version)) {
+            if (isManual) notify('update-status', { type: 'toast', message: 'This update was rolled back. Waiting for a newer version.' }, preferred);
+            return;
+        }
         if (isNewer(local.version, remote.version)) {
             pendingInfo = {
                 currentVersion: local.version,
@@ -578,9 +634,12 @@ async function performUpdate(preferred) {
     if (updating) return;
     updating = true;
     try {
-        const revision = await resolveUpdateRevision();
+        const { remote, revision } = await readRemoteUpdate();
+        if (!isNewer(localPkg().version, remote.version) || isBlockedUpdate(remote.version)) {
+            throw new Error('There is no newer update ready to install.');
+        }
         syncMode = 'manual';
-        await syncAll((rel, pct) => notify('update-status', { type: 'progress', message: '📥 Syncing files (' + pct + '%)...' }, preferred), revision);
+        await syncAll((rel, pct) => notify('update-status', { type: 'progress', message: '📥 Syncing files (' + pct + '%)...' }, preferred), revision, remote.version);
         notify('update-status', { type: 'progress', message: '✅ Update complete! Restarting app now...' }, preferred);
         await flushSessions();                 // save logins to disk BEFORE restarting
         await new Promise((r) => setTimeout(r, 500));
@@ -593,35 +652,48 @@ async function performUpdate(preferred) {
     }
 }
 
-async function installStagedAtStart() {
-    if (!app.isPackaged || !fs.existsSync(PENDING_DIR())) return false;
-    const v = applyStagedUpdate();
-    if (!v) return false;
-    try {
-        await app.whenReady();
-        const win = new BrowserWindow({ width: 420, height: 170, frame: false, resizable: false, alwaysOnTop: true, show: true, backgroundColor: '#0b1220' });
-        await win.loadURL(splashHtml('Update v' + v + ' installed. Starting...', 100));
-        await new Promise((r) => setTimeout(r, 900));
-    } catch (e) {}
-    app.relaunch();
-    app.quit();
-    return true;
-}
-
 // ---------- start ----------
-(async function main() {
+async function main() {
+    if (!app.requestSingleInstanceLock()) {
+        app.quit();
+        return;
+    }
+    let trial = app.isPackaged ? updateTrial() : null;
+    if (trial?.restored) {
+        app.relaunch();
+        app.quit();
+        return;
+    }
     if (!suiteInstalled()) {
         if (!(await firstRunSetup())) return;
-    } else if (await installStagedAtStart()) {
-        return;                                   // installed the update that was downloaded in the background -> restarting
-    } else if (await startupAutoUpdate()) {
-        return;                                   // updated -> app is restarting by itself
+    } else if (app.isPackaged && !trial) {
+        applyStagedUpdate();
+        const staged = readRecovery();
+        if (staged?.entries.some(({ rel }) => rel === 'main.js')) {
+            // Verify the new bootstrap in a fresh process before discarding its backup.
+            app.relaunch();
+            app.quit();
+            return;
+        }
+        trial = updateTrial();
     }
     await app.whenReady();
-    await restoreVaults();   // bring back logins even if Chromium's cookie store was lost
+    await restoreVaults();
+    try {
+        await require('./apps/hub.js').start();
+    } catch (error) {
+        if (!trial || trial.restored) throw error;
+        restoreUpdate(trial, error.message);
+        app.relaunch();
+        app.quit();
+        return;
+    }
+    if (trial) {
+        fs.rmSync(recoveryDir(), { recursive: true, force: true });
+        recordUpdate(trial.history);
+    }
     loginSessionsReady = true;
     keepLoginsAlive();
-    require('./apps/hub.js'); // starts the merged app
     // the sections' own updaters are switched off in the suite, these handlers do the work
     ipcMain.on('check-for-update', (e, isManual) => checkForUpdate(Boolean(isManual), e.sender));
     ipcMain.on('start-live-update', (e) => performUpdate(e.sender));
@@ -632,6 +704,11 @@ async function installStagedAtStart() {
     }, 250);
     setInterval(() => checkForUpdate(false), CHECK_EVERY_MS);
     app.on('browser-window-focus', () => { if (Date.now() - lastCheckAt > 10 * 1000) checkForUpdate(false); });
-})();
+}
+main().catch((error) => {
+    console.error('Suite startup failed:', error);
+    dialog.showErrorBox('Pro Tool Suite - startup failed', String(error.stack || error.message || error));
+    app.exit(1);
+});
 
-module.exports = { stageUpdate, applyStagedUpdate, installStagedAtStart, readUpdateHistory, recordUpdate, startupAutoUpdate, isNewer, checkForUpdate, performUpdate, flushSessions, restoreVaults, backupVaults, pinUserData, syncAll, suiteInstalled, _setFetch: (f) => { fetchRepoFile = f; } };
+module.exports = { stageUpdate, applyStagedUpdate, readUpdateHistory, recordUpdate, isNewer, checkForUpdate, performUpdate, flushSessions, restoreVaults, backupVaults, pinUserData, syncAll, suiteInstalled, _setFetch: (f) => { fetchRepoFile = f; } };

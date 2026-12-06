@@ -23,6 +23,7 @@ if (process.platform === 'win32') app.setAppUserModelId('com.protool.suite');
 
 let current = null;
 let quitting = false;
+let started = false;
 
 const stateFile = () => path.join(app.getPath('userData'), 'suite-state.json');
 function loadState() {
@@ -64,7 +65,7 @@ function ensureWindow(name, options) {
     if (win) return win;
     SECTIONS[name].createWindow(options);
     win = winOf(name);
-    if (win) win.on('closed', () => { if (!quitting) quitAll(); });
+    if (win) win.on('closed', () => { if (started && !quitting) quitAll(); });
     return win;
 }
 
@@ -95,6 +96,7 @@ function open(name) {
         win.focus();
         leavePrev();
     }
+    return win;
 }
 
 upscaler.setPixelcutSender((files, { foreground = false, temporaryFolder } = {}) => {
@@ -105,17 +107,55 @@ upscaler.setPixelcutSender((files, { foreground = false, temporaryFolder } = {})
     pixelcut.queueSuiteTransfer(files, temporaryFolder);
 });
 
-const gotLock = app.requestSingleInstanceLock();
-if (!gotLock) {
-    app.quit();
-} else {
-    app.on('second-instance', () => {
-        const w = current && winOf(current);
-        if (w) { if (w.isMinimized()) w.restore(); w.show(); w.focus(); }
+app.on('second-instance', () => {
+    const w = current && winOf(current);
+    if (w) { if (w.isMinimized()) w.restore(); w.show(); w.focus(); }
+});
+app.on('window-all-closed', () => { if (started) quitAll(); });
+require('electron').ipcMain.on('suite-switch', (_e, name) => {
+    if (started && typeof name === 'string' && SECTIONS[name]) open(name);
+});
+
+async function start() {
+    const win = open(loadState());
+    if (!win) throw new Error('Could not create the main Studio window.');
+    const contents = win.webContents;
+    await new Promise((resolve, reject) => {
+        let loaded = false;
+        const timeout = setTimeout(() => finish(new Error('The Studio window did not finish opening.')), 20000);
+        function finish(error) {
+            clearTimeout(timeout);
+            win.removeListener('closed', onClose);
+            win.removeListener('show', onShow);
+            contents.removeListener('did-finish-load', onLoad);
+            contents.removeListener('did-fail-load', onFail);
+            contents.removeListener('render-process-gone', onGone);
+            if (error) reject(error);
+            else resolve();
+        }
+        function onClose() { finish(new Error('The Studio window closed before it loaded.')); }
+        function onShow() { if (loaded) finish(); }
+        function onFail(_event, code, description, _url, mainFrame) {
+            if (mainFrame && code !== -3) finish(new Error('The Studio page failed to load: ' + description));
+        }
+        function onGone() { finish(new Error('The Studio renderer stopped before it loaded.')); }
+        async function onLoad() {
+            try {
+                const ready = await contents.executeJavaScript(
+                    'Boolean(window.api && typeof window.api.switchSection === "function" && document.getElementById("suite-nav"))'
+                );
+                if (!ready) throw new Error('The Studio page is missing its app controls.');
+                loaded = true;
+                if (win.isVisible()) finish();
+            } catch (error) { finish(error); }
+        }
+        win.on('closed', onClose);
+        win.on('show', onShow);
+        contents.on('did-finish-load', onLoad);
+        contents.on('did-fail-load', onFail);
+        contents.on('render-process-gone', onGone);
     });
-    app.on('window-all-closed', () => { quitAll(); });
-    require('electron').ipcMain.on('suite-switch', (_e, name) => {
-        if (typeof name === 'string' && SECTIONS[name]) open(name);
-    });
-    app.whenReady().then(() => open(loadState()));
+    started = true;
 }
+
+module.exports = { start };
