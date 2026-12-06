@@ -39,7 +39,6 @@ let mainWindow, workerWindow = null, workerInitPromise = null, view = null;
 let browserViewInitialized = false, sessionHeadersConfigured = false, stealthPreloadPrepared = false;
 let pendingFileForChooser = null, isViewVisible = false, isAutomationRunning = false;
 global.__suiteBusy = global.__suiteBusy || {}; global.__suiteBusy.mydesign = () => isAutomationRunning; // [AUTOUPDATE] lets the suite wait for the batch to finish
-const DELETE_EXISTING_DESIGNS_FIRST = true; // [PRECLEAN] true = designs already sitting in the MyDesigns design section are deleted BEFORE each upload (they break the vectorize step)
 let isDebuggerReady = false, isViewInGoogleLoginMode = false;
 let lastValidWindowSize = [1280, 800], lastBoundsKey = '', powerBlockerId = null;
 let viewPreloadTimer = null;
@@ -1418,29 +1417,6 @@ async function runBatchAutomation(event, incomingData) {
         }
     })();
 
-    // [PRECLEAN] make sure the design section is EMPTY before a file is uploaded.
-    // Old designs left in the section break the vectorize step, so they are deleted first (3 tries).
-    async function ensureEmptyDesignSection(fileLabel, i) {
-        if (!DELETE_EXISTING_DESIGNS_FIRST) return;
-        for (let attempt = 1; attempt <= 3; attempt++) {
-            let st = await getPageInfo('status');
-            for (let s = 0; s < (i === 0 ? 4 : 2) && st && !st.hasToggle; s++) { await wait(350); st = await getPageInfo('status'); } // lists load a moment after the page
-            if (!st || !st.hasToggle) return;                                   // nothing in the design section -> go on
-            sendProgress(8, `${fileLabel} Old designs found in the design section - deleting them first (try ${attempt}/3)...`, i, false);
-            await checkAndDeleteIfPresent();
-            await wait(700);
-            const after = await getPageInfo('status');
-            if (!after || !after.hasToggle || after.totalCount === 0 || after.isEmptyCanvas) return;   // cleaned
-            if (attempt < 3) {                                                  // still there: reload the page and try again
-                try { await view.webContents.loadURL('https://mydesigns.io/app/designs'); } catch (e) {}
-                await wait(1500);
-                await ensureDebugger(true);
-                for (let w = 0; w < 25; w++) { if ((await getPageInfo('uploadBtn')) && (await getPageInfo('status')).isPageReady) break; await wait(350); }
-            }
-        }
-        throw new Error('Could not delete the old designs from the design section');
-    }
-
     try {
         for (let i = 0; i < filesArray.length; i++) {
             if (stopRequested) throw makeStopError(); // [STOP]
@@ -1460,7 +1436,6 @@ async function runBatchAutomation(event, incomingData) {
                     await wait(350);
                 }
                 await wait(1200);
-                await ensureEmptyDesignSection(fileLabel, i); // [PRECLEAN]
 
                 sendProgress(20, `${fileLabel} Uploading image via Drag & Drop...`, i, false);
                 await throwFileViaDragAndDrop(fileObj);
