@@ -13,7 +13,7 @@ const https = require('https');
 const vm = require('vm');
 
 const ROOT = __dirname;
-const DEFAULT_REPO = { owner: 'mdasaduzzamanbabu2001-glitch', repo: 'pixelcut-pro' };
+const DEFAULT_REPO = { owner: 'mdasaduzzamanbabu2001-glitch', repo: 'mydesigns-pro' };
 const FAST_WINDOWS_UPDATES = process.platform === 'win32';
 const CHECK_EVERY_MS = (FAST_WINDOWS_UPDATES ? 5 : 30) * 1000;
 const STAGE_UPDATES_IN_BACKGROUND = true;   // true = while the app is open, a new version is downloaded quietly (NO restart); it installs the next time the app is opened
@@ -26,6 +26,7 @@ const SUITE_FILES = [
     ['apps/upscaler/main.js', 'text'], ['apps/upscaler/preload.js', 'text'],
     ['apps/upscaler/renderer.js', 'text'], ['apps/upscaler/index.html', 'text'],
     ['apps/upscaler/studio.css', 'text'],
+    ['apps/upscaler/local-model.js', 'text'],
     ['apps/pixelcut/main.js', 'text'], ['apps/pixelcut/preload.js', 'text'],
     ['apps/pixelcut/renderer.js', 'text'], ['apps/pixelcut/index.html', 'text'],
     ['apps/pixelcut/package.json', 'text'], ['apps/pixelcut/icon.png', 'bin'],
@@ -33,6 +34,14 @@ const SUITE_FILES = [
     ['apps/mydesign/renderer.js', 'text'], ['apps/mydesign/index.html', 'text'],
     ['apps/mydesign/package.json', 'text'], ['apps/mydesign/icon.png', 'bin'],
     ['apps/mydesign/icon.ico', 'bin']
+];
+// Local inference assets can be absent without blocking the rest of the suite.
+const OPTIONAL_FILES = [
+    ['apps/upscaler/models/upscayl-lite-4x.param', 'text'],
+    ['apps/upscaler/models/upscayl-lite-4x.bin', 'bin'],
+    ['apps/upscaler/engine/windows.gz', 'bin'], ['apps/upscaler/engine/macos.gz', 'bin'],
+    ['apps/upscaler/engine/linux.gz', 'bin'],
+    ['apps/upscaler/engine/LICENSE', 'text'], ['apps/upscaler/engine/NOTICE.md', 'text'],
 ];
 // Root files the old updaters also sync. main.js is replaced last, package.json (version) very last.
 const ROOT_FILES = [['preload.js', 'text'], ['renderer.js', 'text'], ['index.html', 'text'], ['main.js', 'text'], ['package.json', 'text']];
@@ -43,26 +52,43 @@ const ROOT_FILES = [['preload.js', 'text'], ['renderer.js', 'text'], ['index.htm
 // standalone app auto-updated into the suite (or a repo update changed those fields) the folder
 // changed and every login was lost. We remember the folder in a pointer file stored OUTSIDE it and
 // always reuse that exact folder, whatever package.json says.
+function hasStudioCookies(profile, partition) {
+    const folder = path.join(profile, 'Partitions', partition);
+    return ['Cookies', path.join('Network', 'Cookies')].some((relative) => {
+        try { return fs.statSync(path.join(folder, relative)).size > 0; } catch (e) { return false; }
+    });
+}
+
 function pinUserData() {
     try {
         const appData = app.getPath('appData');
         const pointerFile = path.join(appData, 'ProToolSuite.userdata.json');
-        let chosen = null;
+        let pinned;
         try {
-            const j = JSON.parse(fs.readFileSync(pointerFile, 'utf8'));
-            if (j && j.userData && fs.existsSync(j.userData)) chosen = j.userData;
-        } catch (e) {}
-        if (!chosen) {
-            // first run of this logic: keep the profile that already holds logins (current name first, then old standalone names)
-            const names = [app.getName(), 'Pro Tool Suite', 'pro-tool-suite', 'Pixelcut Pro Tool', 'MyDesigns Pro Tool', 'pixelcut-pro', 'mydesigns-pro'];
-            for (const n of [...new Set(names)]) {
-                const d = path.join(appData, n);
-                try { if (fs.statSync(path.join(d, 'Partitions')).isDirectory()) { chosen = d; break; } } catch (e) {}
+            const { userData } = JSON.parse(fs.readFileSync(pointerFile, 'utf8'));
+            if (typeof userData === 'string' && path.isAbsolute(userData) && fs.statSync(userData).isDirectory()) {
+                pinned = userData;
             }
-            if (!chosen) chosen = app.getPath('userData');
+        } catch (e) {}
+        const defaultProfile = app.getPath('userData');
+        const names = [app.getName(), 'Pro Tool Suite', 'pro-tool-suite', 'Pixelcut Pro Tool',
+            'MyDesigns Pro Tool', 'MyDesigns Pro', 'pixelcut-pro', 'mydesigns-pro'];
+        const candidates = [pinned, defaultProfile, ...names.map((name) => path.join(appData, name))].filter(Boolean);
+        const hasLogin = (profile) => hasStudioCookies(profile, 'mydesigns_pro') || hasStudioCookies(profile, 'pixelcut_pro');
+
+        // A DeepAI-only partition does not identify an existing studio profile.
+        // Keep any active pinned studio profile to avoid switching accounts.
+        const activeProfile = pinned || defaultProfile;
+        const chosen = hasLogin(activeProfile) ? activeProfile
+            : candidates.find((profile) => hasStudioCookies(profile, 'mydesigns_pro'))
+                || candidates.find(hasLogin) || pinned || defaultProfile;
+
+        fs.mkdirSync(chosen, { recursive: true });
+        app.setPath('userData', chosen);
+        app.setPath('sessionData', chosen);
+        if (chosen !== pinned) {
             try { fs.writeFileSync(pointerFile, JSON.stringify({ userData: chosen }), 'utf8'); } catch (e) {}
         }
-        app.setPath('userData', chosen);
     } catch (e) {}
 }
 pinUserData();
@@ -114,9 +140,18 @@ let syncMode = 'manual';   // 'auto' | 'manual' | 'setup' - set right before syn
 function localPkg() {
     try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')); } catch (e) { return {}; }
 }
+function repoFromUrl(url) {
+    const m = String(url || '').match(/github(?:usercontent)?\.com\/([^\/]+)\/([^\/]+)/i);
+    return m ? { owner: m[1], repo: m[2].replace(/\.git$/i, '') } : null;
+}
+function isLegacySuiteRepo(pkg) {
+    const source = repoFromUrl(pkg.updateRepoUrl);
+    return pkg.name === 'pro-tool-suite' && source?.owner.toLowerCase() === DEFAULT_REPO.owner &&
+        source.repo.toLowerCase() === 'pixelcut-pro';
+}
 function ownerRepo() {
-    const m = String(localPkg().updateRepoUrl || '').match(/github(?:usercontent)?\.com\/([^\/]+)\/([^\/]+)/i);
-    return m ? { owner: m[1], repo: m[2].replace(/\.git$/i, '') } : DEFAULT_REPO;
+    const pkg = localPkg();
+    return isLegacySuiteRepo(pkg) ? DEFAULT_REPO : repoFromUrl(pkg.updateRepoUrl) || DEFAULT_REPO;
 }
 function isNewer(local, remote) {
     const a = String(local || '').replace(/[^0-9.]/g, '').split('.').map(Number);
@@ -208,29 +243,37 @@ function writeAtomic(rel, buf) {
 
 // Download everything first and validate it (nothing is written to the app folder here).
 async function downloadAll(onProgress, revision) {
-    const all = SUITE_FILES.concat(ROOT_FILES);
+    const all = SUITE_FILES.concat(ROOT_FILES, OPTIONAL_FILES);
+    const optional = new Set(OPTIONAL_FILES.map(([rel]) => rel));
     const got = {};
     let completed = 0;
     const batchSize = revision ? 5 : 1;
     for (let i = 0; i < all.length; i += batchSize) {
         await Promise.all(all.slice(i, i + batchSize).map(async ([rel, kind]) => {
             if (!revision && onProgress) onProgress(rel, Math.round(((i + 1) / all.length) * 100));
-            const buf = await fetchRepoFile(rel, revision);
-            validate(rel, kind, buf);
-            got[rel] = buf;
+            try {
+                const buf = await fetchRepoFile(rel, revision);
+                validate(rel, kind, buf);
+                got[rel] = buf;
+            } catch (error) {
+                if (!optional.has(rel)) throw error;
+            }
             if (revision && onProgress) onProgress(rel, Math.round((++completed / all.length) * 100));
         }));
     }
     // keep this install's own repo url (same behaviour as the old updaters)
     const pkg = JSON.parse(got['package.json'].toString('utf8'));
-    const keepUrl = localPkg().updateRepoUrl;
-    if (keepUrl) pkg.updateRepoUrl = keepUrl;
+    const installed = localPkg();
+    if (installed.updateRepoUrl && !isLegacySuiteRepo(installed)) {
+        pkg.updateRepoUrl = installed.updateRepoUrl;
+    }
     got['package.json'] = Buffer.from(JSON.stringify(pkg, null, 2), 'utf8');
     return { got, pkg };
 }
 // Write the downloaded files into the app folder (package.json last) and log it in the Update History.
 function writeAll(got, pkg, fromVersion) {
     for (const [rel] of SUITE_FILES) writeAtomic(rel, got[rel]);
+    for (const [rel] of OPTIONAL_FILES) { if (got[rel]) writeAtomic(rel, got[rel]); }
     for (const [rel] of ROOT_FILES) writeAtomic(rel, got[rel]); // package.json last
     recordUpdate({
         at: new Date().toISOString(),
@@ -291,7 +334,7 @@ async function stageUpdate(version, revision) {
         const { got } = await downloadAll(undefined, revision);
         fs.rmSync(PENDING_DIR(), { recursive: true, force: true });
         const dir = path.join(PENDING_DIR(), String(version));
-        for (const [rel] of SUITE_FILES.concat(ROOT_FILES)) {
+        for (const rel of Object.keys(got)) {
             const target = path.join(dir, rel);
             fs.mkdirSync(path.dirname(target), { recursive: true });
             fs.writeFileSync(target, got[rel]);
@@ -320,6 +363,12 @@ function applyStagedUpdate() {
             const got = {};
             for (const [rel, kind] of SUITE_FILES.concat(ROOT_FILES)) {
                 got[rel] = fs.readFileSync(path.join(dir, rel));
+                validate(rel, kind, got[rel]);
+            }
+            for (const [rel, kind] of OPTIONAL_FILES) {
+                const target = path.join(dir, rel);
+                if (!fs.existsSync(target)) continue;
+                got[rel] = fs.readFileSync(target);
                 validate(rel, kind, got[rel]);
             }
             const pkg = JSON.parse(got['package.json'].toString('utf8'));
@@ -442,8 +491,9 @@ async function flushSessions() {
     await backupVaults();
 }
 let flushedForQuit = false;
+let loginSessionsReady = false;
 app.on('before-quit', (e) => {
-    if (flushedForQuit) return;
+    if (flushedForQuit || !loginSessionsReady) return;
     e.preventDefault();
     flushedForQuit = true;
     Promise.race([flushSessions(), new Promise((r) => setTimeout(r, 3000))]).finally(() => app.quit());
@@ -482,11 +532,16 @@ function pushSuiteVersion(wc) {
             'window.__SUITE_UPDATES__=' + h + ';window.dispatchEvent(new CustomEvent("suite-updates",{detail:window.__SUITE_UPDATES__}));').catch(() => {});
     } catch (e) {}
 }
-app.on('browser-window-focus', (e, w) => { if (w) pushSuiteVersion(w.webContents); });
-app.on('browser-window-created', (e, w) => {   // windows created later (other section) learn about the pending update too
-    w.webContents.on('did-finish-load', () => {
-        pushSuiteVersion(w.webContents);
-        if (pendingInfo) { try { w.webContents.send('update-status', { type: 'pending', info: pendingInfo }); } catch (err) {} }
+app.on('browser-window-focus', (_event, win) => {
+    if (!win || win.isDestroyed()) return;
+    pushSuiteVersion(win.webContents);
+});
+app.on('browser-window-created', (_event, win) => {
+    const contents = win.webContents;
+    contents.on('did-finish-load', () => {
+        if (win.isDestroyed() || contents.isDestroyed()) return;
+        pushSuiteVersion(contents);
+        if (pendingInfo) sendWhenReady(contents, 'update-status', { type: 'pending', info: pendingInfo });
     });
 });
 
@@ -564,6 +619,7 @@ async function installStagedAtStart() {
     }
     await app.whenReady();
     await restoreVaults();   // bring back logins even if Chromium's cookie store was lost
+    loginSessionsReady = true;
     keepLoginsAlive();
     require('./apps/hub.js'); // starts the merged app
     // the sections' own updaters are switched off in the suite, these handlers do the work

@@ -32,10 +32,20 @@ async function runLocalModel(bytes, extension, signal, maxOutput, report = () =>
     if (!runtime?.arch.includes(process.arch)) {
         throw new Error('Local 4× is unavailable on this system. Choose DeepAI Online instead.');
     }
+    const packedEngine = path.join(__dirname, 'engine', runtime.file);
+    try {
+        await Promise.all([
+            fs.access(packedEngine),
+            fs.access(path.join(models, 'upscayl-lite-4x.param')),
+            fs.access(path.join(models, 'upscayl-lite-4x.bin'))
+        ]);
+    } catch (_) {
+        throw new Error('Local 4× model files are missing. Update the app or use DeepAI Online.');
+    }
     const jobDir = await fs.mkdtemp(path.join(os.tmpdir(), 'suite-upscale-'));
     try {
         const enginePath = path.join(jobDir, runtime.executable);
-        const packed = await fs.readFile(path.join(__dirname, 'engine', runtime.file));
+        const packed = await fs.readFile(packedEngine);
         const engine = await unpack(packed, { maxOutputLength: 32 * 1024 * 1024 });
         if (createHash('sha256').update(engine).digest('hex') !== runtime.sha256) {
             throw new Error('The local engine is damaged. Install the latest app update.');
