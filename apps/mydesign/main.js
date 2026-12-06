@@ -39,6 +39,7 @@ let mainWindow, workerWindow = null, workerInitPromise = null, view = null;
 let browserViewInitialized = false, sessionHeadersConfigured = false, stealthPreloadPrepared = false;
 let pendingFileForChooser = null, isViewVisible = false, isAutomationRunning = false;
 global.__suiteBusy = global.__suiteBusy || {}; global.__suiteBusy.mydesign = () => isAutomationRunning; // [AUTOUPDATE] lets the suite wait for the batch to finish
+const DELETE_EXISTING_DESIGNS_FIRST = true; // [PRECLEAN] true = designs already sitting in the MyDesigns design section are deleted BEFORE each upload (they break the vectorize step)
 let isDebuggerReady = false, isViewInGoogleLoginMode = false;
 let lastValidWindowSize = [1280, 800], lastBoundsKey = '', powerBlockerId = null;
 let viewPreloadTimer = null;
@@ -1417,6 +1418,33 @@ async function runBatchAutomation(event, incomingData) {
         }
     })();
 
+    // [PRECLEAN] Old designs sitting in the MyDesigns design section break the vectorize step.
+    // Before the main work starts: if any design is there -> delete it (at most 3 tries), then RELOAD the page,
+    // then the main work (upload -> vectorize ...) begins. It never fails the file: after 3 tries it reloads and goes on.
+    async function ensureEmptyDesignSection(fileLabel, i) {
+        if (!DELETE_EXISTING_DESIGNS_FIRST) return;
+        let triedDelete = false;
+        for (let attempt = 1; attempt <= 3; attempt++) {
+            let st = await getPageInfo('status');
+            for (let s = 0; s < (i === 0 ? 4 : 2) && st && !st.hasToggle; s++) { await wait(350); st = await getPageInfo('status'); } // lists load a moment after the page
+            if (!st || !st.hasToggle) break;                                    // nothing in the design section -> done
+            triedDelete = true;
+            sendProgress(8, `${fileLabel} Old designs found - deleting them first (try ${attempt}/3)...`, i, false);
+            await checkAndDeleteIfPresent();
+            await wait(700);
+            const after = await getPageInfo('status');
+            if (!after || !after.hasToggle || after.totalCount === 0 || after.isEmptyCanvas) break;   // cleaned
+        }
+        if (triedDelete) {                                                      // reload, then the main work starts
+            sendProgress(12, `${fileLabel} Reloading the page before the main work...`, i, false);
+            try { await view.webContents.loadURL('https://mydesigns.io/app/designs'); } catch (e) {}
+            await wait(1500);
+            await ensureDebugger(true);
+            for (let w = 0; w < 25; w++) { if ((await getPageInfo('uploadBtn')) && (await getPageInfo('status')).isPageReady) break; await wait(350); }
+            await wait(600);
+        }
+    }
+
     try {
         for (let i = 0; i < filesArray.length; i++) {
             if (stopRequested) throw makeStopError(); // [STOP]
@@ -1436,6 +1464,7 @@ async function runBatchAutomation(event, incomingData) {
                     await wait(350);
                 }
                 await wait(1200);
+                await ensureEmptyDesignSection(fileLabel, i); // [PRECLEAN]
 
                 sendProgress(20, `${fileLabel} Uploading image via Drag & Drop...`, i, false);
                 await throwFileViaDragAndDrop(fileObj);
