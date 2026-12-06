@@ -13,9 +13,17 @@ on:
       - '**.md'
       - 'SECURITY.md'
       - '.github/ISSUE_TEMPLATE/**'
-  workflow_dispatch:         # Actions tab -> "Build Mac" -> "Run workflow" button
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: GitHub-hosted Mac runner
+        type: choice
+        default: macos-15-intel
+        options:
+          - macos-15-intel
+          - macos-15
 
-# A newer push cancels an older build that is still running (no waiting queue).
+# Build the latest commit instead of continuing an older run on the same branch.
 concurrency:
   group: build-mac-${{ github.ref }}
   cancel-in-progress: true
@@ -25,8 +33,9 @@ permissions:
 
 jobs:
   build_mac:
-    runs-on: macos-latest
-    timeout-minutes: 25      # never hangs forever
+    # Both DMGs are cross-packaged, so the default runner can use the Intel pool.
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    timeout-minutes: 25      # limits build execution after a runner starts
 
     steps:
       - name: Checkout Code
@@ -62,9 +71,16 @@ jobs:
             --platform=darwin --arch=arm64,x64 \
             --out=dist --overwrite --icon=MyIcon.icns \
             --ignore="^/(\.git|\.github|dist|node_modules|MyIcon\.iconset)"
-          for dir in dist/*-darwin-*; do
-            ARCH=$(basename "$dir" | sed 's/.*darwin-//')
-            hdiutil create -volname "$NAME" -srcfolder "$dir" -ov -format UDZO "dist/${NAME// /-}-${VERSION}-mac-${ARCH}.dmg"
+          for ARCH in arm64 x64; do
+            APP_DIR="dist/${NAME}-darwin-${ARCH}"
+            APP="$APP_DIR/${NAME}.app"
+            DMG="dist/${NAME// /-}-${VERSION}-mac-${ARCH}.dmg"
+            if [[ ! -d "$APP" ]]; then
+              echo "::error::Electron Packager did not produce the $ARCH app."
+              exit 1
+            fi
+            hdiutil create -volname "$NAME" -srcfolder "$APP_DIR" -ov -format UDZO "$DMG"
+            test -s "$DMG"
           done
           ls -la dist/*.dmg
 
@@ -74,3 +90,4 @@ jobs:
           name: mac-installers
           path: dist/*.dmg
           retention-days: 14
+          if-no-files-found: error
