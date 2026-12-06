@@ -1,7 +1,7 @@
 {
   "name": "pro-tool-suite",
   "productName": "Pro Tool Suite",
-  "version": "1.3.44",
+  "version": "1.3.45",
   "description": "Pixelcut Pro + MyDesigns Pro in one app",
   "author": "Md Asaduzzaman Babu",
   "main": "main.js",
@@ -50,6 +50,6 @@
     "electron": "^30.0.0",
     "electron-builder": "^26.18.0"
   },
-  "updateNotes": "Refreshes the Upscaler Studio layout and routes Mac builds to a selectable hosted runner.",
+  "updateNotes": "Adds a scrollable Before and After comparison magnifier to Upscaler Studio.",
   "updateRepoUrl": "https://raw.githubusercontent.com/mdasaduzzamanbabu2001-glitch/mydesigns-pro/main"
 }

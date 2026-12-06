@@ -28,6 +28,16 @@ const batchErrors = byId('batch-errors');
 const stopSingle = byId('stop-single');
 const stopBatch = byId('stop-batch');
 const imageTypes = ['image/png', 'image/jpeg', 'image/webp'];
+const lens = byId('comparison-lens');
+const lensCanvas = byId('comparison-canvas');
+const lensContext = lensCanvas.getContext('2d');
+const lensZoomLabel = byId('lens-zoom');
+const compareHint = byId('compare-hint');
+const defaultZoom = 2;
+let lensZoom = defaultZoom;
+let lensFrame = 0;
+let lensPoint = null;
+
 
 let file;
 let busy = false;
@@ -59,6 +69,7 @@ function showStatus(message, error = false) {
 
 function setBusy(value) {
     busy = value;
+    if (value) hideLens();
     pick.disabled = value;
     mode.disabled = value;
     singleMode.disabled = value;
@@ -89,13 +100,99 @@ function clearPreview(image, sizeId) {
 function showPreview(image, sizeId, blob) {
     image.onload = () => {
         byId(sizeId).textContent = image.naturalWidth + ' × ' + image.naturalHeight;
+        if (image === output) compareHint.hidden = false;
     };
     image.src = URL.createObjectURL(blob);
     image.hidden = false;
     image.parentElement.classList.add('has-image');
 }
 
+function hideLens() {
+    if (lensFrame) cancelAnimationFrame(lensFrame);
+    lensFrame = 0;
+    lensPoint = null;
+    lens.hidden = true;
+}
+
+function comparisonPoint(event) {
+    if (!lensContext || busy || output.hidden || !output.naturalWidth || !original.naturalWidth) return null;
+    const bounds = output.getBoundingClientRect();
+    const fit = Math.min(bounds.width / output.naturalWidth, bounds.height / output.naturalHeight);
+    const width = output.naturalWidth * fit;
+    const height = output.naturalHeight * fit;
+    const x = event.clientX - bounds.left - (bounds.width - width) / 2;
+    const y = event.clientY - bounds.top - (bounds.height - height) / 2;
+    if (x < 0 || x > width || y < 0 || y > height || !width || !height) return null;
+    return { cursorX: event.clientX, cursorY: event.clientY, u: x / width, v: y / height, width, height };
+}
+
+function drawLens() {
+    lensFrame = 0;
+    if (!lensPoint) return;
+    const { cursorX, cursorY, u, v, width, height } = lensPoint;
+    lens.hidden = false;
+    const size = lens.clientWidth;
+    const gap = 16;
+    const margin = 8;
+    const left = Math.max(margin, Math.min(innerWidth - size - margin, cursorX - size / 2));
+    const above = cursorY - size - gap;
+    const top = above >= 52 ? above : Math.max(margin, Math.min(innerHeight - size - margin, cursorY + gap));
+    lens.style.left = left + 'px';
+    lens.style.top = top + 'px';
+
+    const pixels = Math.round(size * (window.devicePixelRatio || 1));
+    if (lensCanvas.width !== pixels || lensCanvas.height !== pixels) {
+        lensCanvas.width = pixels;
+        lensCanvas.height = pixels;
+    }
+    lensContext.setTransform(pixels / size, 0, 0, pixels / size, 0, 0);
+    lensContext.clearRect(0, 0, size, size);
+    lensContext.imageSmoothingQuality = 'high';
+    const scaledWidth = width * lensZoom;
+    const scaledHeight = height * lensZoom;
+    for (const [index, image] of [original, output].entries()) {
+        const half = size / 2;
+        lensContext.save();
+        lensContext.beginPath();
+        lensContext.rect(index * half, 0, half, size);
+        lensContext.clip();
+        lensContext.drawImage(image, index * half + half / 2 - u * scaledWidth,
+            size / 2 - v * scaledHeight, scaledWidth, scaledHeight);
+        lensContext.restore();
+    }
+    lensZoomLabel.textContent = lensZoom.toFixed(1) + '×';
+}
+
+function positionLens(point) {
+    if (!point) {
+        hideLens();
+        return;
+    }
+    lensPoint = point;
+    if (!lensFrame) lensFrame = requestAnimationFrame(drawLens);
+}
+
+output.addEventListener('pointermove', (event) => {
+    if (event.pointerType !== 'touch') positionLens(comparisonPoint(event));
+});
+output.addEventListener('pointerleave', hideLens);
+output.addEventListener('wheel', (event) => {
+    const point = comparisonPoint(event);
+    if (!point || !event.deltaY || event.ctrlKey) return;
+    event.preventDefault();
+    const multiplier = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 100 : 1;
+    const delta = Math.max(-120, Math.min(120, event.deltaY * multiplier));
+    lensZoom = Math.max(1, Math.min(8, lensZoom * Math.exp(-delta / 400)));
+    positionLens(point);
+}, { passive: false });
+window.addEventListener('blur', hideLens);
+window.addEventListener('scroll', hideLens, { passive: true });
+window.addEventListener('resize', hideLens);
+
 function resetOutput() {
+    hideLens();
+    lensZoom = defaultZoom;
+    compareHint.hidden = true;
     clearPreview(output, 'result-size');
     byId('result-prompt').hidden = false;
     byId('result-message').textContent = file ? 'Ready to upscale' : 'Choose an image to get started';
@@ -230,6 +327,7 @@ sendPixelcut.addEventListener('click', async () => {
 });
 
 function showBatchMode(enabled) {
+    hideLens();
     form.hidden = enabled;
     byId('batch-panel').hidden = !enabled;
     singleMode.setAttribute('aria-pressed', String(!enabled));

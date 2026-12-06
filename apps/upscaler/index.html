@@ -54,7 +54,7 @@
                 </section>
 
                 <section class="preview-panel" aria-labelledby="result-title">
-                    <div class="panel-heading"><h2 id="result-title">Upscaled</h2><span id="result-size"></span></div>
+                    <div class="panel-heading"><h2 id="result-title">Upscaled</h2><div class="result-meta"><span id="compare-hint" hidden>Hover to compare · Scroll to zoom</span><span id="result-size"></span></div></div>
                     <div class="image-area result-area">
                         <img id="result-preview" alt="Upscaled image preview" hidden>
                         <div id="upscale-progress" class="progress-panel" hidden>
@@ -114,6 +114,12 @@
             <ul id="batch-errors" class="batch-errors" hidden></ul>
         </section>
     </main>
+    <div id="comparison-lens" class="comparison-lens" aria-hidden="true" hidden>
+        <canvas id="comparison-canvas"></canvas>
+        <span class="lens-divider"></span>
+        <div class="lens-labels"><span>Before</span><span>After</span></div>
+        <span id="lens-zoom" class="lens-zoom"></span>
+    </div>
     <script src="../suite-nav.js" data-section="upscaler"></script>
     <script src="renderer.js"></script>
 </body>
