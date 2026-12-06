@@ -13,12 +13,19 @@
             <div class="studio-icon" aria-hidden="true">↗</div>
             <div>
                 <h1>Upscaler Studio</h1>
-                <p>Enhance and enlarge an image with DeepAI Super Resolution.</p>
+                <p>Enhance and enlarge your images.</p>
             </div>
         </header>
 
         <form id="upscale-form" class="controls">
-            <p class="notice">Your image is sent to the DeepAI website for processing. Guest usage limits apply.</p>
+            <div class="mode-field">
+                <label for="mode">Upscale model</label>
+                <select id="mode">
+                    <option value="local">Upscayl Lite 4× · Local</option>
+                    <option value="online">DeepAI Super Resolution · Online</option>
+                </select>
+                <p class="notice" id="mode-note">Processes on this computer using compatible graphics hardware.</p>
+            </div>
             <button class="primary" id="run" type="submit" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M9 5h10v10"/></svg> Upscale Image</button>
         </form>
 
@@ -44,6 +51,10 @@
                 <div class="panel-heading"><h2 id="result-title">Upscaled</h2><span id="result-size"></span></div>
                 <div class="image-area">
                     <img id="result-preview" alt="Upscaled image preview" hidden>
+                    <div id="upscale-progress" class="empty progress-panel" hidden>
+                        <label id="progress-label" for="progress-bar">Preparing image</label>
+                        <progress id="progress-bar" max="100"></progress>
+                    </div>
                     <div id="result-prompt" class="empty">
                         <span class="empty-icon" aria-hidden="true">↗</span>
                         <strong id="result-message">Result will appear here</strong>

@@ -71,6 +71,10 @@ button.primary:hover:enabled { background: linear-gradient(135deg, #0988c1, #136
 button svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 button:disabled { opacity: .48; cursor: default; }
 button:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }
+.mode-field { display: grid; justify-items: start; gap: 5px; }
+.mode-field label { color: #cbd5e1; font-size: 12px; font-weight: 600; }
+.mode-field select { max-width: 100%; padding: 7px 10px; border: 1px solid #34445a; border-radius: 8px; background: #0b111c; color: #f8fafc; font: inherit; font-size: 13px; }
+.mode-field select:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }
 .notice { margin: 0; }
 .preview-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .preview-panel { min-width: 0; overflow: hidden; background: #0d131f; border: 1px solid #28364a; border-radius: 12px; }
@@ -86,6 +90,9 @@ button:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }
 .image-area img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
 .empty { display: grid; gap: 8px; justify-items: center; padding: 12px; text-align: center; color: #aab9cc; font-size: 13px; }
 .empty strong { color: #dce9f6; }
+.progress-panel { width: min(100%, 300px); }
+.progress-panel label { color: #dce9f6; font-weight: 600; }
+.progress-panel progress { width: 100%; height: 9px; accent-color: #38bdf8; }
 .empty-icon { width: 38px; height: 38px; border-radius: 10px; background: #14263d; color: #7dd3fc; font-size: 22px; }
 #status[data-error] { color: #fca5a5; }
 

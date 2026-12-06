@@ -10,10 +10,29 @@ const zone = byId('drop-zone');
 const original = byId('original-preview');
 const output = byId('result-preview');
 const status = byId('status');
+const mode = byId('mode');
+const progressPanel = byId('upscale-progress');
+const progressBar = byId('progress-bar');
+const progressLabel = byId('progress-label');
 const imageTypes = ['image/png', 'image/jpeg', 'image/webp'];
 
 let file;
 let busy = false;
+let runningUpscale = false;
+
+function showProgress(stage, percent) {
+    if (Number.isFinite(percent)) {
+        progressBar.value = percent;
+        progressLabel.textContent = stage + ' · ' + percent + '%';
+    } else {
+        progressBar.removeAttribute('value');
+        progressLabel.textContent = stage;
+    }
+}
+
+window.api.onUpscaleProgress(({ stage, percent }) => {
+    if (runningUpscale) showProgress(stage, percent);
+});
 
 function showStatus(message, error = false) {
     status.textContent = message;
@@ -23,6 +42,7 @@ function showStatus(message, error = false) {
 function setBusy(value) {
     busy = value;
     pick.disabled = value;
+    mode.disabled = value;
     run.disabled = value || !file;
     save.disabled = value || output.hidden;
 }
@@ -99,24 +119,37 @@ zone.addEventListener('drop', event => {
     selectFile(event.dataTransfer.files[0]);
 });
 
+mode.addEventListener('change', () => {
+    byId('mode-note').textContent = mode.value === 'local'
+        ? 'Processes on this computer using compatible graphics hardware.'
+        : 'Sends your image to the DeepAI website. Guest usage limits apply.';
+});
+
 form.addEventListener('submit', async event => {
     event.preventDefault();
     if (busy || !file) return;
-    resetOutput('Upscaling image…');
+    resetOutput();
+    byId('result-prompt').hidden = true;
+    progressPanel.hidden = false;
+    runningUpscale = true;
+    showProgress('Preparing image');
     setBusy(true);
-    showStatus('Processing on the DeepAI website…');
+    showStatus(mode.value === 'local' ? 'Processing locally with Upscayl Lite…' : 'Processing on the DeepAI website…');
     try {
         const response = await window.api.upscale({
+            mode: mode.value,
             type: file.type,
             bytes: new Uint8Array(await file.arrayBuffer())
         });
         showPreview(output, 'result-size', new Blob([response.bytes], { type: response.type }));
         byId('result-prompt').hidden = true;
-        showStatus('Upscale complete.');
+        showStatus('Upscale complete · 100%.');
     } catch (error) {
         resetOutput();
         showStatus(error.message.replace(/^.*?Error: /, ''), true);
     } finally {
+        runningUpscale = false;
+        progressPanel.hidden = true;
         setBusy(false);
     }
 });

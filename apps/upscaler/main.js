@@ -3,6 +3,7 @@
 const { BrowserWindow, dialog, ipcMain, session } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { runLocalModel } = require('./local-model');
 
 const MODEL_URL = 'https://deepai.org/machine-learning-model/torch-srgan';
 const WEB_PARTITION = 'persist:upscaler-deepai';
@@ -59,7 +60,7 @@ function readPageResult() {
     return output?.currentSrc ? { url: output.currentSrc } : {};
 }
 
-async function runWebsiteJob(request, extension, job) {
+async function runWebsiteJob(request, extension, job, report) {
     const partition = session.fromPartition(WEB_PARTITION);
     partition.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
 
@@ -87,6 +88,7 @@ async function runWebsiteJob(request, extension, job) {
     const script = (source, gesture = false) => worker.webContents.executeJavaScript(source, gesture);
     const wait = () => new Promise(resolve => setTimeout(resolve, 450));
     try {
+        report('Connecting to DeepAI');
         await worker.loadURL(MODEL_URL);
         if (worker.webContents.getURL() !== MODEL_URL) throw new Error('The DeepAI model page moved.');
         const base64 = Buffer.from(request.bytes).toString('base64');
@@ -106,6 +108,7 @@ async function runWebsiteJob(request, extension, job) {
                     output.username || output.password || output.port || !output.pathname.startsWith('/job-view-file/')) {
                     throw new Error('DeepAI returned an unexpected download address.');
                 }
+                report('Downloading upscaled image');
                 const image = await partition.fetch(output, { signal: job.signal, redirect: 'error' });
                 const type = (image.headers.get('content-type') || '').split(';')[0].toLowerCase();
                 const outputExtension = IMAGE_EXTENSIONS.get(type);
@@ -119,6 +122,7 @@ async function runWebsiteJob(request, extension, job) {
                     button.click();
                     return true;
                 })()`, true);
+                if (submitted) report('DeepAI is processing the image');
             }
             await wait();
         }
@@ -132,6 +136,7 @@ async function runWebsiteJob(request, extension, job) {
 async function upscale(event, request) {
     assertStudio(event);
     if (processing || saving) throw new Error('Wait for the current action to finish.');
+    const localMode = request?.mode === 'local';
     const extension = IMAGE_EXTENSIONS.get(request?.type);
     if (!extension || !(request.bytes instanceof Uint8Array) ||
         !request.bytes.length || request.bytes.length > MAX_INPUT) {
@@ -140,16 +145,27 @@ async function upscale(event, request) {
 
     processing = true;
     result = null;
+    const contents = event.sender;
+    const report = (stage, percent) => {
+        try {
+            if (!contents.isDestroyed()) contents.send('upscaler:progress', { stage, percent });
+        } catch (_) {} // The Studio may have closed while the job was running.
+    };
     const job = new AbortController();
     controller = job;
-    const timeout = setTimeout(() => job.abort(), JOB_TIMEOUT);
+    const timeout = setTimeout(() => job.abort(), localMode ? 10 * 60_000 : JOB_TIMEOUT);
     try {
-        const { bytes, type, extension: outputExtension } = await runWebsiteJob(request, extension, job);
+        if (localMode) report('Preparing local engine');
+        const { bytes, type, extension: outputExtension } = localMode
+            ? await runLocalModel(request.bytes, extension, job.signal, MAX_OUTPUT, report)
+            : await runWebsiteJob(request, extension, job, report);
         result = { bytes, extension: outputExtension };
         return { bytes, type };
     } catch (error) {
-        if (job.signal.aborted) throw new Error('DeepAI did not finish in time. Try again later.');
-        if (error instanceof TypeError) throw new Error('Could not connect to the DeepAI website. Try again.');
+        if (job.signal.aborted) throw new Error(localMode
+            ? 'Local 4× timed out. Try a smaller image.'
+            : 'DeepAI did not finish in time. Try again later.');
+        if (!localMode && error instanceof TypeError) throw new Error('Could not connect to the DeepAI website. Try again.');
         throw error;
     } finally {
         clearTimeout(timeout);
