@@ -1,14 +1,32 @@
-name: Build macOS App
+name: Build Mac
 
+# ---------------------------------------------------------------------------
+# This workflow ONLY makes the Mac installer (.dmg) for NEW Mac users.
+# It never changes anything in the repository, so it can NOT delay the app
+# update for Windows (or for Mac users who already installed the app):
+# those update straight from the repo files (package.json, main.js, apps/...).
+# ---------------------------------------------------------------------------
 on:
   push:
-    branches: [ main, master ]
-  workflow_dispatch:
+    branches: [main]
+    paths-ignore:            # changes to these files never start a Mac build
+      - '**.md'
+      - 'SECURITY.md'
+      - '.github/ISSUE_TEMPLATE/**'
+  workflow_dispatch:         # Actions tab -> "Build Mac" -> "Run workflow" button
+
+# A newer push cancels an older build that is still running (no waiting queue).
+concurrency:
+  group: build-mac-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read             # read-only: this workflow cannot write to the repo
 
 jobs:
   build_mac:
-    runs-on: macos-15-intel
-    timeout-minutes: 30
+    runs-on: macos-latest
+    timeout-minutes: 25      # never hangs forever
 
     steps:
       - name: Checkout Code
@@ -21,84 +39,38 @@ jobs:
 
       - name: Prepare Files & Mac Icon
         run: |
-          MAIN_FILE=$(find . -maxdepth 3 -name "main.js" | head -n 1)
-          if [ -n "$MAIN_FILE" ]; then
-            MAIN_DIR=$(dirname "$MAIN_FILE")
-            if [ "$MAIN_DIR" != "." ]; then
-              cp -R "$MAIN_DIR"/* . || true
-            fi
-          fi
-
-          rm -f package-lock.json
-          node -e '
-            const fs = require("fs");
-            let old = {};
-            try { old = JSON.parse(fs.readFileSync("package.json", "utf8")); } catch (e) {}
-            const pkg = {
-              name: old.name || "mydesigns-pro",
-              version: old.version || "1.0.0",
-              description: old.description || "MyDesigns Pro Tool",
-              author: old.author || "Md Asaduzzaman Babu",
-              updateNotes: old.updateNotes,
-              updateRepoUrl: old.updateRepoUrl,
-              main: "main.js",
-              devDependencies: {
-                "electron": "30.5.1",
-                "@electron/packager": "^18.3.6"
-              }
-            };
-            fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2));
-          '
-
-          if [ -f icon.png ]; then
-            mkdir -p MyIcon.iconset
-            sips -s format png -z 16 16     icon.png --out MyIcon.iconset/icon_16x16.png || true
-            sips -s format png -z 32 32     icon.png --out MyIcon.iconset/icon_16x16@2x.png || true
-            sips -s format png -z 32 32     icon.png --out MyIcon.iconset/icon_32x32.png || true
-            sips -s format png -z 64 64     icon.png --out MyIcon.iconset/icon_32x32@2x.png || true
-            sips -s format png -z 128 128   icon.png --out MyIcon.iconset/icon_128x128.png || true
-            sips -s format png -z 256 256   icon.png --out MyIcon.iconset/icon_128x128@2x.png || true
-            sips -s format png -z 256 256   icon.png --out MyIcon.iconset/icon_256x256.png || true
-            sips -s format png -z 512 512   icon.png --out MyIcon.iconset/icon_256x256@2x.png || true
-            sips -s format png -z 512 512   icon.png --out MyIcon.iconset/icon_512x512.png || true
-            sips -s format png -z 1024 1024 icon.png --out MyIcon.iconset/icon_512x512@2x.png || true
-            iconutil -c icns MyIcon.iconset -o app.icns || true
-            rm -rf MyIcon.iconset
-          fi
+          set -e
+          rm -rf MyIcon.iconset MyIcon.icns
+          mkdir MyIcon.iconset
+          for s in 16 32 128 256 512; do
+            sips -z $s $s icon.png --out MyIcon.iconset/icon_${s}x${s}.png
+            sips -z $((s*2)) $((s*2)) icon.png --out MyIcon.iconset/icon_${s}x${s}@2x.png
+          done
+          iconutil -c icns MyIcon.iconset -o MyIcon.icns
+          ls -la MyIcon.icns
 
       - name: Install Official Electron Packager
-        run: npm install
+        run: npm install --no-save --no-audit --no-fund @electron/packager
 
       - name: Package Mac Apps & Create DMG
         run: |
-          ICON_FLAG=""
-          if [ -f app.icns ]; then
-            ICON_FLAG="--icon=app.icns"
-          fi
-
-          npx @electron/packager . "MyDesigns Pro Tool" --platform=darwin --arch=arm64 --out=dist --overwrite --ignore="^/(dist|out|dmg-)" $ICON_FLAG
-          npx @electron/packager . "MyDesigns Pro Tool" --platform=darwin --arch=x64 --out=dist --overwrite --ignore="^/(dist|out|dmg-)" $ICON_FLAG
-
-          codesign --force --deep --sign - "dist/MyDesigns Pro Tool-darwin-arm64/MyDesigns Pro Tool.app" || true
-          codesign --force --deep --sign - "dist/MyDesigns Pro Tool-darwin-x64/MyDesigns Pro Tool.app" || true
-
-          mkdir -p out dmg-arm64 dmg-intel
-
-          ditto -c -k --sequesterRsrc --keepParent "dist/MyDesigns Pro Tool-darwin-arm64/MyDesigns Pro Tool.app" "out/MyDesigns-Pro-Tool-Mac-AppleSilicon.zip"
-          ditto -c -k --sequesterRsrc --keepParent "dist/MyDesigns Pro Tool-darwin-x64/MyDesigns Pro Tool.app" "out/MyDesigns-Pro-Tool-Mac-Intel.zip"
-
-          cp -R "dist/MyDesigns Pro Tool-darwin-arm64/MyDesigns Pro Tool.app" dmg-arm64/
-          ln -s /Applications dmg-arm64/Applications
-          hdiutil create -volname "MyDesigns Pro Tool" -srcfolder dmg-arm64 -ov -format UDZO "out/MyDesigns-Pro-Tool-Mac-AppleSilicon.dmg" || true
-
-          cp -R "dist/MyDesigns Pro Tool-darwin-x64/MyDesigns Pro Tool.app" dmg-intel/
-          ln -s /Applications dmg-intel/Applications
-          hdiutil create -volname "MyDesigns Pro Tool" -srcfolder dmg-intel -ov -format UDZO "out/MyDesigns-Pro-Tool-Mac-Intel.dmg" || true
-
-          ls -lh out/
+          set -e
+          NAME=$(node -p "require('./package.json').productName || require('./package.json').name")
+          VERSION=$(node -p "require('./package.json').version")
+          rm -rf dist && mkdir dist
+          npx electron-packager . "$NAME" \
+            --platform=darwin --arch=arm64,x64 \
+            --out=dist --overwrite --icon=MyIcon.icns \
+            --ignore="^/(\.git|\.github|dist|node_modules|MyIcon\.iconset)"
+          for dir in dist/*-darwin-*; do
+            ARCH=$(basename "$dir" | sed 's/.*darwin-//')
+            hdiutil create -volname "$NAME" -srcfolder "$dir" -ov -format UDZO "dist/${NAME// /-}-${VERSION}-mac-${ARCH}.dmg"
+          done
+          ls -la dist/*.dmg
 
       - name: Upload Mac Installers
         uses: actions/upload-artifact@v4
         with:
-          name: Mac-Installers
-          path: out/*
+          name: mac-installers
+          path: dist/*.dmg
+          retention-days: 14
