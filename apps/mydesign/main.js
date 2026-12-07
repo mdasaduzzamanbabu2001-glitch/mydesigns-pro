@@ -1071,8 +1071,7 @@ function initBrowserView() {
     return view;
 }
 
-function createWindow() {
-    powerBlockerId = powerSaveBlocker.start('prevent-app-suspension');
+function createWindow({ background = false } = {}) {
     const icoPath = path.join(__dirname, 'icon.ico'), pngPath = path.join(__dirname, 'icon.png');
 
     mainWindow = new BrowserWindow({
@@ -1090,22 +1089,26 @@ function createWindow() {
         autoHideMenuBar: true
     });
 
-    let windowShown = false;
-    const showMaximizedAndDeferBg = () => {
-        if (windowShown || !mainWindow || mainWindow.isDestroyed()) return;
-        windowShown = true;
-        if (!mainWindow.isMaximized()) mainWindow.maximize();
-        if (!mainWindow.isVisible()) mainWindow.show();
+    mainWindow.once('show', () => {
+        powerBlockerId = powerSaveBlocker.start('prevent-app-suspension');
         updateViewBounds();
         if (!viewPreloadTimer) {
             viewPreloadTimer = setTimeout(() => {
                 if (mainWindow && !mainWindow.isDestroyed()) initBrowserView();
             }, 800);
         }
-    };
-
-    mainWindow.once('ready-to-show', showMaximizedAndDeferBg);
-    setTimeout(showMaximizedAndDeferBg, 400);
+    });
+    if (!background) {
+        let windowShown = false;
+        const showWindow = () => {
+            if (windowShown || !mainWindow || mainWindow.isDestroyed()) return;
+            windowShown = true;
+            if (!mainWindow.isMaximized()) mainWindow.maximize();
+            if (!mainWindow.isVisible()) mainWindow.show();
+        };
+        mainWindow.once('ready-to-show', showWindow);
+        setTimeout(showWindow, 400);
+    }
 
     mainWindow.webContents.on('did-finish-load', () => {
         mainWindow.webContents.send('app-version', getLocalPackageJson().version || '1.0.0');

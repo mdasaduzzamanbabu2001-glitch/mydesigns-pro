@@ -451,7 +451,7 @@ function cleanup() {
     lastOutputFolder = null;
 }
 
-function createWindow() {
+function createWindow({ background = false } = {}) {
     win = new BrowserWindow({
         width: 1200, height: 800, minWidth: 820, minHeight: 620, show: false,
         autoHideMenuBar: true,
@@ -461,7 +461,7 @@ function createWindow() {
     });
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', event => event.preventDefault());
-    win.once('ready-to-show', () => win?.show());
+    if (!background) win.once('ready-to-show', () => win?.show());
     win.once('closed', () => { cleanup(); win = null; });
     win.loadFile(path.join(__dirname, 'index.html')).catch(error => {
         console.error('Upscaler Studio failed to load:', error.message);

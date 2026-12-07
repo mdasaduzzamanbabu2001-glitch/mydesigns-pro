@@ -24,6 +24,8 @@ if (process.platform === 'win32') app.setAppUserModelId('com.protool.suite');
 let current = null;
 let quitting = false;
 let started = false;
+let switchRequest = 0;
+const windows = new Map();
 
 const stateFile = () => path.join(app.getPath('userData'), 'suite-state.json');
 function loadState() {
@@ -68,60 +70,100 @@ function quitAll() {
     app.quit();
 }
 
-function ensureWindow(name, options) {
-    let win = winOf(name);
-    if (win) return win;
-    SECTIONS[name].createWindow(options);
-    win = winOf(name);
-    if (win) win.on('closed', () => { if (started && !quitting) quitAll(); });
-    return win;
+function waitForStudio(win) {
+    const contents = win.webContents;
+    return new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => finish(new Error('The Studio did not finish opening.')), 20000);
+        function finish(error) {
+            clearTimeout(timeout);
+            win.removeListener('closed', onClose);
+            contents.removeListener('did-finish-load', onLoad);
+            contents.removeListener('did-fail-load', onFail);
+            contents.removeListener('render-process-gone', onGone);
+            if (error) reject(error);
+            else resolve();
+        }
+        function onClose() { finish(new Error('The Studio closed before it loaded.')); }
+        function onFail(_event, code, description, _url, mainFrame) {
+            if (mainFrame && code !== -3) finish(new Error('The Studio page failed to load: ' + description));
+        }
+        function onGone() { finish(new Error('The Studio renderer stopped before it loaded.')); }
+        async function onLoad() {
+            try {
+                const ready = await contents.executeJavaScript(
+                    'Boolean(window.api && typeof window.api.switchSection === "function" && document.getElementById("suite-nav"))'
+                );
+                if (!ready) throw new Error('The Studio page is missing its app controls.');
+                finish();
+            } catch (error) { finish(error); }
+        }
+        win.on('closed', onClose);
+        contents.on('did-finish-load', onLoad);
+        contents.on('did-fail-load', onFail);
+        contents.on('render-process-gone', onGone);
+    });
 }
 
-function open(name) {
-    const mod = SECTIONS[name];
-    if (!mod || quitting) return;
-    const prev = current && current !== name ? winOf(current) : null;
-    const fresh = !winOf(name);
-    const win = ensureWindow(name);
-    if (!win) return;
-    current = name;
-    saveState();
+function ensureWindow(name) {
+    const existing = windows.get(name);
+    if (existing && !existing.win.isDestroyed()) return existing;
 
-    const leavePrev = () => {
-        if (!prev || prev.isDestroyed() || prev === win) return;
-        syncGeometry(prev, win);
-        prev.hide();
-        // Same hook the section already uses when its window is minimized during a batch
-        // (re-attaches debugger / hooks) so a running automation keeps going in the background.
-        try { prev.emit('minimize'); } catch (e) {}
-    };
-    if (fresh) {
-        win.once('show', leavePrev);
-    } else {
-        if (prev) syncGeometry(prev, win);
-        if (win.isMinimized()) win.restore();
-        win.show();
-        win.focus();
-        leavePrev();
+    SECTIONS[name].createWindow({ background: true });
+    const win = winOf(name);
+    if (!win) throw new Error('Could not create the Studio window: ' + name);
+    const record = { win, ready: waitForStudio(win).catch(error => {
+        if (windows.get(name) === record) windows.delete(name);
+        if (!win.isDestroyed()) win.destroy();
+        throw error;
+    }) };
+    windows.set(name, record);
+    win.on('closed', () => {
+        if (windows.get(name) === record) windows.delete(name);
+        if (started && current === name && !quitting) quitAll();
+    });
+    return record;
+}
+
+async function open(name) {
+    if (quitting || !Object.hasOwn(SECTIONS, name)) return;
+    const request = ++switchRequest;
+    const { win, ready } = ensureWindow(name);
+    await ready;
+    if (request !== switchRequest || quitting || win.isDestroyed()) return;
+
+    const previous = current && name !== current ? winOf(current) : null;
+    if (previous) syncGeometry(previous, win);
+    else if (!current && name !== 'upscaler' && !win.isMaximized()) win.maximize();
+    current = name;
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+    if (previous && !previous.isDestroyed()) {
+        previous.hide();
+        // Keep the existing background automation hooks active.
+        previous.emit('minimize');
     }
-    return win;
+    saveState();
+}
+
+function reportWindowFailure(error) {
+    console.error('Could not open Studio:', error.message);
 }
 
 upscaler.setPixelcutSender((files, { foreground = false, temporaryFolder } = {}) => {
     if (quitting) throw new Error('The suite is closing.');
-    if (foreground) open('pixelcut');
-    else ensureWindow('pixelcut', { background: true });
-    if (!winOf('pixelcut')) throw new Error('Could not open Pixelcut Studio.');
+    const pixelcutWindow = ensureWindow('pixelcut');
+    if (foreground) open('pixelcut').catch(reportWindowFailure);
+    else pixelcutWindow.ready.catch(reportWindowFailure);
     pixelcut.queueSuiteTransfer(files, temporaryFolder);
 });
 
 app.on('second-instance', () => {
-    const w = current && winOf(current);
-    if (w) { if (w.isMinimized()) w.restore(); w.show(); w.focus(); }
+    if (current) open(current).catch(reportWindowFailure);
 });
 app.on('window-all-closed', () => { if (started) quitAll(); });
-ipcMain.on('suite-switch', (_e, name) => {
-    if (started && typeof name === 'string' && SECTIONS[name]) open(name);
+ipcMain.on('suite-switch', (event, name) => {
+    if (started && typeof name === 'string' && isStudioSender(event)) open(name).catch(reportWindowFailure);
 });
 
 function isStudioSender(event) {
@@ -154,45 +196,16 @@ ipcMain.handle('suite-theme:set', (event, value) => {
 });
 
 async function start() {
-    const win = open(Object.hasOwn(SECTIONS, initialState.last) ? initialState.last : 'pixelcut');
-    if (!win) throw new Error('Could not create the main Studio window.');
-    const contents = win.webContents;
-    await new Promise((resolve, reject) => {
-        let loaded = false;
-        const timeout = setTimeout(() => finish(new Error('The Studio window did not finish opening.')), 20000);
-        function finish(error) {
-            clearTimeout(timeout);
-            win.removeListener('closed', onClose);
-            win.removeListener('show', onShow);
-            contents.removeListener('did-finish-load', onLoad);
-            contents.removeListener('did-fail-load', onFail);
-            contents.removeListener('render-process-gone', onGone);
-            if (error) reject(error);
-            else resolve();
-        }
-        function onClose() { finish(new Error('The Studio window closed before it loaded.')); }
-        function onShow() { if (loaded) finish(); }
-        function onFail(_event, code, description, _url, mainFrame) {
-            if (mainFrame && code !== -3) finish(new Error('The Studio page failed to load: ' + description));
-        }
-        function onGone() { finish(new Error('The Studio renderer stopped before it loaded.')); }
-        async function onLoad() {
-            try {
-                const ready = await contents.executeJavaScript(
-                    'Boolean(window.api && typeof window.api.switchSection === "function" && document.getElementById("suite-nav"))'
-                );
-                if (!ready) throw new Error('The Studio page is missing its app controls.');
-                loaded = true;
-                if (win.isVisible()) finish();
-            } catch (error) { finish(error); }
-        }
-        win.on('closed', onClose);
-        win.on('show', onShow);
-        contents.on('did-finish-load', onLoad);
-        contents.on('did-fail-load', onFail);
-        contents.on('render-process-gone', onGone);
-    });
+    const first = Object.hasOwn(SECTIONS, initialState.last) ? initialState.last : 'pixelcut';
+    await open(first);
     started = true;
+    Object.keys(SECTIONS).filter(name => name !== first).forEach((name, index) => {
+        setTimeout(() => {
+            if (quitting) return;
+            try { ensureWindow(name).ready.catch(reportWindowFailure); }
+            catch (error) { reportWindowFailure(error); }
+        }, 150 * (index + 1));
+    });
 }
 
 module.exports = { start };

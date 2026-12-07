@@ -1411,8 +1411,20 @@ function attachStealthToOAuthPopup(childWin) {
     });
 }
 
+function preventSuspension() {
+    if (powerBlockerId === null || !powerSaveBlocker.isStarted(powerBlockerId)) {
+        powerBlockerId = powerSaveBlocker.start('prevent-app-suspension');
+    }
+}
+
+function openPixelcutWebsiteIfNeeded() {
+    const contents = view?.webContents;
+    if (isAutomationRunning || !contents || contents.isDestroyed() || contents.isLoadingMainFrame()) return;
+    const url = contents.getURL();
+    if (!url || url === 'about:blank') contents.loadURL('https://www.pixelcut.ai/create').catch(() => {});
+}
+
 function createWindow({ background = false } = {}) {
-    powerBlockerId = powerSaveBlocker.start('prevent-app-suspension');
     configurePersistSessionStealth();
 
     const primaryDisplay = screen.getPrimaryDisplay();
@@ -1548,7 +1560,9 @@ function createWindow({ background = false } = {}) {
 
     mainWindow.on('restore', syncLayout);
 
-    view.webContents.loadURL('https://www.pixelcut.ai/create');
+    mainWindow.once('show', preventSuspension);
+    if (background) mainWindow.once('show', openPixelcutWebsiteIfNeeded);
+    else openPixelcutWebsiteIfNeeded();
 
     view.webContents.on('dom-ready', () => {
         if (isAutomationRunning) {
@@ -1624,6 +1638,7 @@ ipcMain.on('start-live-update', () => {
 
 ipcMain.on('toggle-view', (event, show) => {
     isViewVisible = Boolean(show);
+    if (isViewVisible) openPixelcutWebsiteIfNeeded();
     if (!isAutomationRunning) {
         detachDebuggerSafely();
     }
@@ -1824,6 +1839,7 @@ async function runBatchAutomation(event, incomingData, loadTransferFile) {
     };
 
     isAutomationRunning = true;
+    preventSuspension();
 
     const aiTitlesMap = new Map();
     if (!loadTransferFile) (async () => {
