@@ -1,7 +1,7 @@
 {
   "name": "pro-tool-suite",
   "productName": "Pro Tool Suite",
-  "version": "1.3.52",
+  "version": "1.3.53",
   "description": "Pixelcut Pro + MyDesigns Pro in one app",
   "author": "Md Asaduzzaman Babu",
   "main": "main.js",
@@ -50,6 +50,6 @@
     "electron": "^30.0.0",
     "electron-builder": "^26.18.0"
   },
-  "updateNotes": "Improves Mac installer creation and per-user updates.",
+  "updateNotes": "Installs available updates when the app is reopened, with a fallback for slow or offline connections.",
   "updateRepoUrl": "https://raw.githubusercontent.com/mdasaduzzamanbabu2001-glitch/mydesigns-pro/main"
 }

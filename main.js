@@ -163,13 +163,13 @@ function isNewer(local, remote) {
     }
     return false;
 }
-function httpsGet(urlStr, timeoutMs = 20000, redirects = 4) {
+function httpsGet(urlStr, timeoutMs = 20000, redirects = 4, signal) {
     return new Promise((resolve, reject) => {
         const u = new URL(urlStr);
-        const req = https.get({ hostname: u.hostname, path: u.pathname + u.search, headers: { 'User-Agent': 'ProToolSuite-Updater', 'Cache-Control': 'no-cache' } }, (res) => {
+        const req = https.get({ hostname: u.hostname, path: u.pathname + u.search, signal, headers: { 'User-Agent': 'ProToolSuite-Updater', 'Cache-Control': 'no-cache' } }, (res) => {
             if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirects > 0) {
                 res.resume();
-                return resolve(httpsGet(new URL(res.headers.location, urlStr).toString(), timeoutMs, redirects - 1));
+                return resolve(httpsGet(new URL(res.headers.location, urlStr).toString(), timeoutMs, redirects - 1, signal));
             }
             if (res.statusCode !== 200) { res.resume(); return reject(new Error('HTTP ' + res.statusCode + ' for ' + u.pathname)); }
             const chunks = [];
@@ -182,23 +182,24 @@ function httpsGet(urlStr, timeoutMs = 20000, redirects = 4) {
     });
 }
 // Overridable (used by tests)
-let fetchRepoFile = async function (rel, revision) {
+let fetchRepoFile = async function (rel, revision, signal) {
     if (revision) {
-        return httpsGet(`https://raw.githubusercontent.com/${revision.owner}/${revision.repo}/${revision.sha}/${rel}`);
+        return httpsGet(`https://raw.githubusercontent.com/${revision.owner}/${revision.repo}/${revision.sha}/${rel}`, 20000, 4, signal);
     }
     const { owner, repo } = ownerRepo();
     let lastErr;
     for (const branch of ['main', 'master']) {
-        try { return await httpsGet(`https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${rel}?cb=${Date.now()}`); }
+        signal?.throwIfAborted();
+        try { return await httpsGet(`https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${rel}?cb=${Date.now()}`, 20000, 4, signal); }
         catch (e) { lastErr = e; }
     }
     throw lastErr || new Error('Download failed: ' + rel);
 };
 
-async function resolveUpdateRevision() {
+async function resolveUpdateRevision(signal) {
     const { owner, repo } = ownerRepo();
     const data = await httpsGet(
-        `https://github.com/${owner}/${repo}.git/info/refs?service=git-upload-pack`, 3500
+        `https://github.com/${owner}/${repo}.git/info/refs?service=git-upload-pack`, 3500, 4, signal
     );
     const refs = new Map();
     for (let offset = 0; offset + 4 <= data.length;) {
@@ -218,9 +219,9 @@ async function resolveUpdateRevision() {
     return { owner, repo, sha };
 }
 
-async function readRemoteUpdate() {
-    const revision = await resolveUpdateRevision();
-    const remote = JSON.parse((await fetchRepoFile('package.json', revision)).toString('utf8'));
+async function readRemoteUpdate(signal) {
+    const revision = await resolveUpdateRevision(signal);
+    const remote = JSON.parse((await fetchRepoFile('package.json', revision, signal)).toString('utf8'));
     return { remote, revision };
 }
 
@@ -241,21 +242,22 @@ function writeAtomic(rel, buf) {
 }
 
 // Download everything first and validate it (nothing is written to the app folder here).
-async function downloadAll(onProgress, revision) {
+async function downloadAll(onProgress, revision, signal) {
     const all = SUITE_FILES.concat(ROOT_FILES, OPTIONAL_FILES);
     const optional = new Set(OPTIONAL_FILES.map(([rel]) => rel));
     const got = {};
     let completed = 0;
     const batchSize = revision ? 5 : 1;
     for (let i = 0; i < all.length; i += batchSize) {
+        signal?.throwIfAborted();
         await Promise.all(all.slice(i, i + batchSize).map(async ([rel, kind]) => {
             if (!revision && onProgress) onProgress(rel, Math.round(((i + 1) / all.length) * 100));
             try {
-                const buf = await fetchRepoFile(rel, revision);
+                const buf = await fetchRepoFile(rel, revision, signal);
                 validate(rel, kind, buf);
                 got[rel] = buf;
             } catch (error) {
-                if (!optional.has(rel)) throw error;
+                if (signal?.aborted || !optional.has(rel)) throw error;
             }
             if (revision && onProgress) onProgress(rel, Math.round((++completed / all.length) * 100));
         }));
@@ -652,12 +654,46 @@ async function performUpdate(preferred) {
     }
 }
 
+// An app that was closed at release time has no staged files yet.
+async function installUpdateAtLaunch() {
+    const local = localPkg();
+    let splash;
+    try {
+        const { remote, revision } = await readRemoteUpdate(AbortSignal.timeout(3500));
+        if (typeof remote.version !== 'string' || !/^\d+(?:\.\d+){2}$/.test(remote.version) ||
+            !isNewer(local.version, remote.version) || isBlockedUpdate(remote.version)) return;
+
+        await app.whenReady();
+        splash = new BrowserWindow({
+            width: 400, height: 160, frame: false, resizable: false,
+            autoHideMenuBar: true, backgroundColor: '#0b1220'
+        });
+        const page = '<body style="margin:0;padding:32px;background:#0b1220;color:#e8eefb;font:15px Segoe UI,sans-serif">' +
+            '<strong>Pro Tool Suite</strong><p>Installing update v' + remote.version + '…</p></body>';
+        splash.loadURL('data:text/html;charset=UTF-8,' + encodeURIComponent(page)).catch(() => {});
+
+        const deadline = AbortSignal.timeout(35000);
+        const { got, pkg } = await downloadAll(undefined, revision, deadline);
+        deadline.throwIfAborted();
+        if (pkg.version !== remote.version) return;
+        syncMode = 'auto';
+        writeAll(got, pkg, local.version);
+    } catch (_) {
+        // A slow or unavailable release can be staged by the in-app updater later.
+    } finally {
+        if (splash && !splash.isDestroyed()) splash.destroy();
+    }
+}
+
 // ---------- start ----------
 async function main() {
     if (!app.requestSingleInstanceLock()) {
         app.quit();
         return;
     }
+    // An update splash can close before the hub creates its first Studio window.
+    const keepBootProcessAlive = () => {};
+    app.on('window-all-closed', keepBootProcessAlive);
     let trial = app.isPackaged ? updateTrial() : null;
     if (trial?.restored) {
         app.relaunch();
@@ -667,9 +703,9 @@ async function main() {
     if (!suiteInstalled()) {
         if (!(await firstRunSetup())) return;
     } else if (app.isPackaged && !trial) {
-        applyStagedUpdate();
-        const staged = readRecovery();
-        if (staged?.entries.some(({ rel }) => rel === 'main.js')) {
+        if (!applyStagedUpdate()) await installUpdateAtLaunch();
+        const installedUpdate = readRecovery();
+        if (installedUpdate?.entries.some(({ rel }) => rel === 'main.js')) {
             // Verify the new bootstrap in a fresh process before discarding its backup.
             app.relaunch();
             app.quit();
@@ -692,6 +728,7 @@ async function main() {
         fs.rmSync(recoveryDir(), { recursive: true, force: true });
         recordUpdate(trial.history);
     }
+    app.removeListener('window-all-closed', keepBootProcessAlive);
     loginSessionsReady = true;
     keepLoginsAlive();
     // the sections' own updaters are switched off in the suite, these handlers do the work
