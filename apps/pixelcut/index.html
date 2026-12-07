@@ -68,8 +68,6 @@
       --danger-border: #fecaca;
       --danger-text: #ef4444;
 
-      --switch-track: #cbd5e1;
-      --switch-thumb: #ffffff;
 
       --checker-a: rgba(15, 23, 42, 0.045);
       --checker-b: #ffffff;
@@ -143,8 +141,6 @@
       --danger-border: rgba(239, 68, 68, 0.42);
       --danger-text: #fca5a5;
 
-      --switch-track: #38bdf8;
-      --switch-thumb: #ffffff;
 
       --checker-a: rgba(255, 255, 255, 0.06);
       --checker-b: #0d131f;
@@ -736,32 +732,6 @@
       white-space: nowrap;
     }
 
-    .tg-switch {
-      width: 28px;
-      height: 16px;
-      border-radius: 999px;
-      background: var(--switch-track);
-      position: relative;
-      display: inline-block;
-      margin-left: 2px;
-      transition: background-color 0.2s ease;
-    }
-    .tg-switch::after {
-      content: '';
-      position: absolute;
-      top: 2px;
-      left: 2px;
-      width: 12px;
-      height: 12px;
-      border-radius: 50%;
-      background: var(--switch-thumb);
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
-      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
-    }
-    body.dark-theme .tg-switch::after {
-      transform: translateX(12px);
-    }
-
     .progress-wrapper {
       display: none;
       margin-top: 8px;
@@ -1087,7 +1057,6 @@
     body:not(.dark-theme) #mainHudCard { gap: 16px !important; }
     body:not(.dark-theme) .glass-card { gap: 16px !important; }
     body:not(.dark-theme) .header-row { margin-bottom: 0px !important; gap: 16px !important; }
-    body:not(.dark-theme) #themeToggleBtn { padding-right: 12px !important; padding-left: 12px !important; gap: 8px !important; justify-content: normal !important; }
     body:not(.dark-theme) .tg-switch { margin-left: 0px !important; }
     body:not(.dark-theme) #controls { margin-bottom: 0px !important; }
     body:not(.dark-theme) .history-bar { margin-bottom: 0px !important; }
@@ -1109,11 +1078,9 @@
     body:not(.dark-theme) #startBtn:hover:not(:disabled) { color: rgb(255, 255, 255) !important; background-color: rgba(0, 0, 0, 0) !important; background-image: linear-gradient(135deg, rgb(2, 132, 199) 0%, rgb(0, 90, 209) 100%) !important; border-top-color: rgb(2, 132, 199) !important; border-right-color: rgb(2, 132, 199) !important; border-bottom-color: rgb(2, 132, 199) !important; border-left-color: rgb(2, 132, 199) !important; box-shadow: rgba(0, 112, 243, 0.3) 0px 4px 14px 0px !important; }
     body:not(.dark-theme) #selectFileBtn:hover:not(:disabled) { background-color: rgb(240, 249, 255) !important; border-top-color: rgb(14, 165, 233) !important; border-right-color: rgb(14, 165, 233) !important; border-bottom-color: rgb(14, 165, 233) !important; border-left-color: rgb(14, 165, 233) !important; }
     body:not(.dark-theme) #clearAllBtn:hover:not(:disabled) { background-color: rgb(254, 242, 242) !important; }
-    body:not(.dark-theme) #checkUpdateBtn:hover:not(:disabled) { background-color: rgb(248, 250, 252) !important; border-top-color: rgb(147, 197, 253) !important; border-right-color: rgb(147, 197, 253) !important; border-bottom-color: rgb(147, 197, 253) !important; border-left-color: rgb(147, 197, 253) !important; }
     body:not(.dark-theme) #toggleViewBtn:hover:not(:disabled) { background-color: rgb(248, 250, 252) !important; border-top-color: rgb(147, 197, 253) !important; border-right-color: rgb(147, 197, 253) !important; border-bottom-color: rgb(147, 197, 253) !important; border-left-color: rgb(147, 197, 253) !important; }
     body:not(.dark-theme) #refreshGalleryBtn:hover:not(:disabled) { background-color: rgb(248, 250, 252) !important; border-top-color: rgb(147, 197, 253) !important; border-right-color: rgb(147, 197, 253) !important; border-bottom-color: rgb(147, 197, 253) !important; border-left-color: rgb(147, 197, 253) !important; }
     body:not(.dark-theme) #clearGalleryBtn:hover:not(:disabled) { background-color: rgb(254, 242, 242) !important; border-top-color: rgb(147, 197, 253) !important; border-right-color: rgb(147, 197, 253) !important; border-bottom-color: rgb(147, 197, 253) !important; border-left-color: rgb(147, 197, 253) !important; }
-    body:not(.dark-theme) #themeToggleBtn:hover:not(:disabled) { background-color: rgb(248, 250, 252) !important; border-top-color: rgb(147, 197, 253) !important; border-right-color: rgb(147, 197, 253) !important; border-bottom-color: rgb(147, 197, 253) !important; border-left-color: rgb(147, 197, 253) !important; }
     body.view-active:not(.dark-theme) .file-preview-box { border-top-left-radius: 12px !important; border-top-right-radius: 12px !important; border-bottom-right-radius: 12px !important; border-bottom-left-radius: 12px !important; padding-top: 6px !important; padding-right: 10px !important; padding-bottom: 6px !important; padding-left: 10px !important; height: 92px !important; max-height: 92px !important; gap: 10px !important; }
     body:not(.dark-theme) .processing-preview-container { width: 88px !important; height: 88px !important; }
     body:not(.dark-theme) .processing-image-wrapper { border-top-style: dashed !important; border-top-color: rgb(56, 189, 248) !important; border-right-style: dashed !important; border-right-color: rgb(56, 189, 248) !important; border-bottom-style: dashed !important; border-bottom-color: rgb(56, 189, 248) !important; border-left-style: dashed !important; border-left-color: rgb(56, 189, 248) !important; border-top-left-radius: 12px !important; border-top-right-radius: 12px !important; border-bottom-right-radius: 12px !important; border-bottom-left-radius: 12px !important; padding-top: 6px !important; padding-right: 6px !important; padding-bottom: 6px !important; padding-left: 6px !important; width: 88px !important; height: 88px !important; }
@@ -1143,7 +1110,6 @@
     body.dark-theme #mainHudCard { gap: 16px !important; }
     body.dark-theme .glass-card { gap: 16px !important; }
     body.dark-theme .header-row { margin-bottom: 0px !important; gap: 16px !important; }
-    body.dark-theme #themeToggleBtn { padding-right: 12px !important; padding-left: 12px !important; gap: 8px !important; justify-content: normal !important; }
     body.dark-theme .tg-switch { margin-left: 0px !important; }
     body.dark-theme #controls { margin-bottom: 0px !important; }
     body.dark-theme .history-bar { margin-bottom: 0px !important; }
@@ -1165,11 +1131,9 @@
     body.dark-theme #startBtn:hover:not(:disabled) { color: rgb(255, 255, 255) !important; background-color: rgba(0, 0, 0, 0) !important; background-image: linear-gradient(135deg, rgb(2, 132, 199) 0%, rgb(0, 90, 209) 100%) !important; border-top-color: rgb(2, 132, 199) !important; border-right-color: rgb(2, 132, 199) !important; border-bottom-color: rgb(2, 132, 199) !important; border-left-color: rgb(2, 132, 199) !important; box-shadow: rgba(0, 112, 243, 0.3) 0px 4px 14px 0px !important; }
     body.dark-theme #selectFileBtn:hover:not(:disabled) { background-color: rgb(31, 46, 69) !important; border-top-color: rgb(14, 165, 233) !important; border-right-color: rgb(14, 165, 233) !important; border-bottom-color: rgb(14, 165, 233) !important; border-left-color: rgb(14, 165, 233) !important; }
     body.dark-theme #clearAllBtn:hover:not(:disabled) { background-color: rgba(239, 68, 68, 0.2) !important; }
-    body.dark-theme #checkUpdateBtn:hover:not(:disabled) { background-color: rgb(37, 48, 68) !important; border-top-color: rgba(56, 189, 248, 0.45) !important; border-right-color: rgba(56, 189, 248, 0.45) !important; border-bottom-color: rgba(56, 189, 248, 0.45) !important; border-left-color: rgba(56, 189, 248, 0.45) !important; }
     body.dark-theme #toggleViewBtn:hover:not(:disabled) { background-color: rgb(37, 48, 68) !important; border-top-color: rgba(56, 189, 248, 0.45) !important; border-right-color: rgba(56, 189, 248, 0.45) !important; border-bottom-color: rgba(56, 189, 248, 0.45) !important; border-left-color: rgba(56, 189, 248, 0.45) !important; }
     body.dark-theme #refreshGalleryBtn:hover:not(:disabled) { background-color: rgb(37, 48, 68) !important; border-top-color: rgba(56, 189, 248, 0.45) !important; border-right-color: rgba(56, 189, 248, 0.45) !important; border-bottom-color: rgba(56, 189, 248, 0.45) !important; border-left-color: rgba(56, 189, 248, 0.45) !important; }
     body.dark-theme #clearGalleryBtn:hover:not(:disabled) { background-color: rgba(239, 68, 68, 0.2) !important; border-top-color: rgba(56, 189, 248, 0.45) !important; border-right-color: rgba(56, 189, 248, 0.45) !important; border-bottom-color: rgba(56, 189, 248, 0.45) !important; border-left-color: rgba(56, 189, 248, 0.45) !important; }
-    body.dark-theme #themeToggleBtn:hover:not(:disabled) { background-color: rgb(37, 48, 68) !important; border-top-color: rgba(56, 189, 248, 0.45) !important; border-right-color: rgba(56, 189, 248, 0.45) !important; border-bottom-color: rgba(56, 189, 248, 0.45) !important; border-left-color: rgba(56, 189, 248, 0.45) !important; }
     body.view-active.dark-theme .file-preview-box { border-top-left-radius: 12px !important; border-top-right-radius: 12px !important; border-bottom-right-radius: 12px !important; border-bottom-left-radius: 12px !important; padding-top: 6px !important; padding-right: 10px !important; padding-bottom: 6px !important; padding-left: 10px !important; height: 92px !important; max-height: 92px !important; gap: 10px !important; }
     body.dark-theme .processing-preview-container { width: 88px !important; height: 88px !important; }
     body.dark-theme .processing-image-wrapper { border-top-style: dashed !important; border-top-color: rgb(56, 189, 248) !important; border-right-style: dashed !important; border-right-color: rgb(56, 189, 248) !important; border-bottom-style: dashed !important; border-bottom-color: rgb(56, 189, 248) !important; border-left-style: dashed !important; border-left-color: rgb(56, 189, 248) !important; border-top-left-radius: 12px !important; border-top-right-radius: 12px !important; border-bottom-right-radius: 12px !important; border-bottom-left-radius: 12px !important; padding-top: 6px !important; padding-right: 6px !important; padding-bottom: 6px !important; padding-left: 6px !important; width: 88px !important; height: 88px !important; }
@@ -1217,17 +1181,6 @@
       </div>
 
       <div class="header-actions">
-        <button id="themeToggleBtn" class="header-pill-btn" title="Switch Night Mode">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
-          <span id="themeToggleLabel">Night</span>
-          <span class="tg-switch" aria-hidden="true"></span>
-        </button>
-
-        <button id="checkUpdateBtn" class="header-pill-btn" title="Check for latest online update">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
-          <span>Update</span>
-        </button>
-
         <button id="toggleViewBtn" class="header-pill-btn">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
           <span>Show Website / Login</span>

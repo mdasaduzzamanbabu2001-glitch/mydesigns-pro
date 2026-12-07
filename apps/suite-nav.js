@@ -26,6 +26,28 @@
     '#suite-nav .s-upd{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 12px;border:1px solid rgba(148,163,184,.25);border-radius:9px;background:rgba(148,163,184,.08);color:#94a3b8;font:600 11.5px Poppins,"Segoe UI",system-ui,sans-serif;cursor:pointer;outline:none;margin-right:10px}',
     '#suite-nav .s-upd:hover{background:rgba(125,211,252,.14);border-color:rgba(125,211,252,.4);color:#e2e8f0}',
     '#suite-nav .s-upd svg{width:14px;height:14px;flex:none}',
+    '#suite-nav .s-check{margin-right:0;white-space:nowrap}',
+    '#suite-nav .s-check.update-ready{background:#0c785b;color:#fff;border-color:#139077}',
+    '#suite-nav .s-check.update-ready:hover:enabled{background:#08634a;color:#fff;border-color:#139077}',
+    '#suite-nav .s-check:focus-visible{outline:2px solid #38bdf8;outline-offset:2px}',
+    '#suite-nav .s-theme{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 9px;border:1px solid #435671;border-radius:9px;background:#1a2940;color:#e2edf9;font:600 11.5px Poppins,"Segoe UI",system-ui,sans-serif;white-space:nowrap;cursor:pointer}',
+    '#suite-nav .s-theme:hover:enabled{border-color:#7dd3fc}',
+    '#suite-nav .s-theme:focus-visible{outline:2px solid #38bdf8;outline-offset:2px}',
+    '#suite-nav .s-theme svg{display:block;width:14px;height:14px}',
+    '#suite-nav .s-theme-track{position:relative;width:25px;height:14px;background:#64748b;border-radius:999px}',
+    '#suite-nav .s-theme-track::after{content:"";position:absolute;left:2px;top:2px;width:10px;height:10px;border-radius:50%;background:#fff}',
+    '#suite-nav .s-theme[aria-pressed="true"] .s-theme-track{background:#1596dd}',
+    '#suite-nav .s-theme[aria-pressed="true"] .s-theme-track::after{transform:translateX(11px)}',
+    ':root[data-theme="day"] #suite-nav{background:linear-gradient(180deg,#fff,#eaf3fd);border-bottom-color:#c8d9ec}',
+    ':root[data-theme="day"] #suite-nav .s-brand{border-right-color:#cbd9e7}',
+    ':root[data-theme="day"] #suite-nav .s-name{color:#183253}',
+    ':root[data-theme="day"] #suite-nav .s-name b{color:#075985}',
+    ':root[data-theme="day"] #suite-nav .s-tab{color:#395475}',
+    ':root[data-theme="day"] #suite-nav .s-tab:hover{background:#e0eefb;color:#163554}',
+    ':root[data-theme="day"] #suite-nav .s-tab.active{background:#d6eafd;border-color:#93bedf;color:#164a75}',
+    ':root[data-theme="day"] #suite-nav .s-upd,:root[data-theme="day"] #suite-nav .s-theme{background:#f8fbff;border-color:#bfd2e7;color:#284766}',
+    ':root[data-theme="day"] #suite-nav .s-check.update-ready{background:#daf3e8;border-color:#77be9e;color:#176349}',
+    ':root[data-theme="day"] #suite-nav .s-upd:hover,:root[data-theme="day"] #suite-nav .s-theme:hover:enabled{background:#e4f1fc;border-color:#7bafdb}',
     '#suite-uph{position:fixed;left:0;right:0;bottom:0;top:var(--suite-nav-h);z-index:2147482000;display:none;align-items:center;justify-content:center;background:rgba(15,23,42,.55);backdrop-filter:blur(5px);font-family:Poppins,"Segoe UI",system-ui,sans-serif}',
     '#suite-uph.open{display:flex}',
     '#suite-uph .uph-card{width:min(560px,92vw);max-height:78vh;display:flex;flex-direction:column;border-radius:18px;background:#fff;color:#0f172a;border:1px solid #dbe5f3;box-shadow:0 24px 60px rgba(15,23,42,.35);overflow:hidden}',
@@ -54,8 +76,8 @@
     '#suite-uph.dark .uph-notes{color:#a8b5c9}',
     '#suite-uph .uph-empty{padding:30px 10px;text-align:center;font-size:13px;color:#64748b}',
     '#suite-nav .s-hint{font-size:11px;color:#64748b}',
-    '@media(max-width:1100px){#suite-nav .s-hint{display:none}}',
-    '@media(max-width:760px){#suite-nav .s-tab,#suite-nav .s-upd{padding:0 7px}#suite-nav .s-brand{margin-right:0;padding-right:6px}}'
+    '@media(max-width:1280px){#suite-nav .s-hint{display:none}}',
+    '@media(max-width:920px){#suite-nav{gap:5px;padding:0 8px}#suite-nav .s-tab,#suite-nav .s-upd{padding:0 7px}#suite-nav .s-upd{margin-right:0}#suite-nav .s-brand{margin-right:0;padding-right:6px}}'
   ].join('\n');
   var style = document.createElement('style');
   style.id = 'suite-nav-style';
@@ -69,6 +91,11 @@
 
   var HIST_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>';
 
+  var UPDATE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4v6h-6M3 20v-6h6M20.4 9a9 9 0 0 0-15.2-3.6L3 8m18 8-2.2 2.6A9 9 0 0 1 3.6 15"/></svg>';
+
+  var THEME_DAY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19m0-14-1.5 1.5m-11 11L5 19"/></svg>';
+  var THEME_NIGHT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z"/></svg>';
+
   var nav = document.createElement('div');
   nav.id = 'suite-nav';
   nav.innerHTML =
@@ -76,8 +103,61 @@
     '<button class="s-tab" data-target="pixelcut" title="Ctrl+1">' + ICON_PIXELCUT + 'Pixelcut Studio</button>' +
     '<button class="s-tab" data-target="mydesign" title="Ctrl+2">' + ICON_MYDESIGN + 'MyDesigns Studio</button>' +
     '<button class="s-tab" data-target="upscaler" title="Ctrl+3">' + ICON_UPSCALER + 'Upscaler Studio</button>' +
-    '<div class="s-spacer"></div><button class="s-upd" id="suite-upd-btn" title="Update History">' + HIST_ICON + 'Update History</button><div class="s-hint">Ctrl+1 Pixelcut &middot; Ctrl+2 MyDesigns &middot; Ctrl+3 Upscaler</div>';
+    '<div class="s-spacer"></div>' +
+    '<button class="s-theme" type="button" aria-label="Night mode" aria-pressed="false" title="Switch Day / Night" disabled><span class="s-theme-icon" aria-hidden="true"></span><span class="s-theme-label">Day</span><span class="s-theme-track" aria-hidden="true"></span></button>' +
+    '<button class="s-upd s-check" id="checkUpdateBtn" type="button" title="Check for updates">' + UPDATE_ICON + '<span>Update</span></button>' +
+    '<button class="s-upd" id="suite-upd-btn" title="Update History">' + HIST_ICON + 'Update History</button><div class="s-hint">Ctrl+1 Pixelcut &middot; Ctrl+2 MyDesigns &middot; Ctrl+3 Upscaler</div>';
   document.body.insertBefore(nav, document.body.firstChild);
+
+  var themeButton = nav.querySelector('.s-theme');
+  var themeIcon = themeButton.querySelector('.s-theme-icon');
+  var themeLabel = themeButton.querySelector('.s-theme-label');
+  var currentTheme;
+  var receivedTheme = false;
+
+  function legacyTheme() {
+    try {
+      if (active === 'pixelcut') return localStorage.getItem('pixelcut_theme') === 'dark' ? 'night' : 'day';
+      if (active === 'mydesign') return localStorage.getItem('mydesigns_night_mode') === 'true' ? 'night' : 'day';
+      return localStorage.getItem('upscaler_night_mode') === 'false' ? 'day' : 'night';
+    } catch (_) {
+      return active === 'upscaler' ? 'night' : 'day';
+    }
+  }
+
+  function applyTheme(theme) {
+    if (theme !== 'day' && theme !== 'night') return;
+    currentTheme = theme;
+    var night = theme === 'night';
+    document.documentElement.dataset.theme = theme;
+    document.body.classList.toggle('dark-theme', night && active === 'pixelcut');
+    document.body.classList.toggle('night-mode', night && active !== 'pixelcut');
+    themeButton.setAttribute('aria-pressed', String(night));
+    themeIcon.innerHTML = night ? THEME_NIGHT : THEME_DAY;
+    themeLabel.textContent = night ? 'Night' : 'Day';
+    document.getElementById('suite-uph')?.classList.toggle('dark', night);
+  }
+
+  var initialTheme = legacyTheme();
+  applyTheme(initialTheme);
+  var api = window.api;
+  if (api?.getSuiteTheme && api.setSuiteTheme && api.onSuiteTheme) {
+    api.onSuiteTheme(function (theme) {
+      receivedTheme = true;
+      applyTheme(theme);
+    });
+    api.getSuiteTheme(initialTheme).then(function (theme) {
+      if (!receivedTheme) applyTheme(theme);
+      themeButton.disabled = false;
+    }).catch(function (error) { console.error('Could not load suite theme:', error); });
+
+    themeButton.addEventListener('click', async function () {
+      themeButton.disabled = true;
+      try { await api.setSuiteTheme(currentTheme === 'night' ? 'day' : 'night'); }
+      catch (error) { console.error('Could not change suite theme:', error); }
+      finally { themeButton.disabled = false; }
+    });
+  }
 
   /* [SUITEVER] current version = "version" in the ROOT package.json (pushed by main.js on every page load) */
   var verEl = nav.querySelector('#suite-ver');

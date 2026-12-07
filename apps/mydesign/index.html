@@ -38,7 +38,6 @@
       --modal-bg: #ffffff;
       --modal-input-bg: #f8fafc;
       --modal-input-text: #0f172a;
-      --switch-track: #cbd5e1;
       --toast-bg: #ffffff;
     }
 
@@ -76,7 +75,6 @@
       --modal-bg: #131a26;
       --modal-input-bg: #0b111c;
       --modal-input-text: #38bdf8;
-      --switch-track: #38bdf8;
       --toast-bg: #131a26;
     }
 
@@ -219,64 +217,6 @@
       height: 14px;
       flex-shrink: 0;
       color: var(--text-secondary);
-    }
-
-    /* Night Toggle Switch */
-    .night-toggle-pill {
-      height: 34px;
-      padding: 0 12px;
-      border-radius: 9px;
-      background: var(--pill-bg);
-      border: 1px solid var(--pill-border);
-      color: var(--text-primary);
-      font-size: 12px;
-      font-weight: 600;
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      cursor: pointer;
-      white-space: nowrap;
-      transition: background 0.16s ease, border-color 0.16s ease;
-    }
-
-    .night-toggle-pill:hover {
-      background: var(--pill-hover-bg);
-      border-color: var(--pill-hover-border);
-    }
-
-    .night-toggle-pill svg {
-      width: 14px;
-      height: 14px;
-      color: var(--text-secondary);
-    }
-
-    .night-toggle-pill input {
-      display: none;
-    }
-
-    .switch-track {
-      width: 30px;
-      height: 16px;
-      border-radius: 999px;
-      background: var(--switch-track);
-      position: relative;
-      transition: background 0.2s ease;
-    }
-
-    .switch-knob {
-      position: absolute;
-      top: 2px;
-      left: 2px;
-      width: 12px;
-      height: 12px;
-      border-radius: 50%;
-      background: #ffffff;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
-      transition: transform 0.2s ease;
-    }
-
-    body.night-mode .switch-knob {
-      transform: translateX(14px);
     }
 
     /* Status / AI Title Banner */
@@ -1051,24 +991,6 @@
       </div>
 
       <div class="header-actions">
-        <label class="night-toggle-pill" for="nightModeCheckbox" title="Toggle Night Mode">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-          </svg>
-          <span>Night</span>
-          <input type="checkbox" id="nightModeCheckbox">
-          <span class="switch-track"><span class="switch-knob"></span></span>
-        </label>
-
-        <button id="checkUpdateBtn" class="pill-btn" title="Check for latest online update">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="23 4 23 10 17 10"></polyline>
-            <polyline points="1 20 1 14 7 14"></polyline>
-            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
-          </svg>
-          <span>Update</span>
-        </button>
-
         <button id="toggleViewBtn" class="pill-btn">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="10"></circle>

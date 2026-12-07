@@ -15,7 +15,6 @@ const wandToleranceInput = document.getElementById('wandToleranceInput');
 const aiTitleBanner = document.getElementById('aiTitleBanner');
 const aiTitleText = document.getElementById('aiTitleText');
 
-const nightModeCheckbox = document.getElementById('nightModeCheckbox');
 
 const checkUpdateBtn = document.getElementById('checkUpdateBtn');
 const appVersionBadge = document.getElementById('appVersionBadge');
@@ -89,21 +88,6 @@ function showToast(msg, duration = 3500) {
   window.__toastTimer = setTimeout(() => {
     toastBanner.style.display = 'none';
   }, duration);
-}
-
-// ==========================================================
-// DAY / NIGHT THEME TOGGLE
-// ==========================================================
-const savedNightMode = localStorage.getItem('mydesigns_night_mode') === 'true';
-if (nightModeCheckbox) {
-  nightModeCheckbox.checked = savedNightMode;
-  document.body.classList.toggle('night-mode', savedNightMode);
-
-  nightModeCheckbox.addEventListener('change', () => {
-    const isNight = nightModeCheckbox.checked;
-    document.body.classList.toggle('night-mode', isNight);
-    localStorage.setItem('mydesigns_night_mode', isNight ? 'true' : 'false');
-  });
 }
 
 // ==========================================================

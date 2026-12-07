@@ -3,7 +3,14 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('api', {
+    getSuiteTheme: legacyTheme => ipcRenderer.invoke('suite-theme:get', legacyTheme),
+    setSuiteTheme: theme => ipcRenderer.invoke('suite-theme:set', theme),
+    onSuiteTheme: callback => ipcRenderer.on('suite-theme:changed', (_event, theme) => callback(theme)),
     switchSection: name => ipcRenderer.send('suite-switch', name),
+    checkForUpdate: () => ipcRenderer.send('check-for-update', true),
+    startLiveUpdate: () => ipcRenderer.send('start-live-update'),
+    onUpdateAvailable: callback => ipcRenderer.on('update-available', (_event, info) => callback(info)),
+    onUpdateStatus: callback => ipcRenderer.on('update-status', (_event, status) => callback(status)),
     getHistory: () => ipcRenderer.invoke('upscaler:history'),
     upscale: request => ipcRenderer.invoke('upscaler:run', request),
     stopUpscale: () => ipcRenderer.invoke('upscaler:stop'),

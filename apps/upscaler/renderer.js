@@ -34,22 +34,8 @@ const lensContext = lensCanvas.getContext('2d');
 const lensZoomLabel = byId('lens-zoom');
 const compareHint = byId('compare-hint');
 const historyButton = byId('history-button');
+const checkUpdate = byId('checkUpdateBtn');
 const historyPanel = byId('history-panel');
-const nightTheme = byId('night-theme');
-const themePreference = 'upscaler_night_mode';
-let night = true;
-try { night = localStorage.getItem(themePreference) !== 'false'; } catch (_) {}
-function applyTheme(isNight) {
-    nightTheme.checked = isNight;
-    document.body.classList.toggle('night-mode', isNight);
-    document.documentElement.dataset.theme = isNight ? 'night' : 'day';
-}
-applyTheme(night);
-nightTheme.addEventListener('change', () => {
-    applyTheme(nightTheme.checked);
-    try { localStorage.setItem(themePreference, String(nightTheme.checked)); } catch (_) {}
-});
-
 const defaultZoom = 2;
 let lensZoom = defaultZoom;
 let lensFrame = 0;
@@ -92,6 +78,7 @@ function setBusy(value) {
     singleMode.disabled = value;
     batchMode.disabled = value;
     historyButton.disabled = value;
+    checkUpdate.disabled = value;
     batchChoose.disabled = value;
     batchTransferMode.disabled = value;
     batchStart.disabled = value || !selectedBatch?.count;
@@ -354,6 +341,63 @@ sendPixelcut.addEventListener('click', async () => {
         showStatus(error.message.replace(/^.*?Error: /, ''), true);
     } finally {
         setBusy(false);
+    }
+});
+
+const updateDialog = byId('studio-update');
+const updateInstall = byId('studio-update-install');
+const updateClose = byId('studio-update-close');
+const updateStatus = byId('studio-update-status');
+const updateNotes = byId('studio-update-notes');
+let pendingUpdate = null;
+let installingUpdate = false;
+
+function showUpdateInfo(info) {
+    pendingUpdate = info;
+    checkUpdate.querySelector('span').textContent = 'Update Available';
+    checkUpdate.classList.add('update-ready');
+    if (!updateDialog.open || installingUpdate) return;
+    updateStatus.textContent = `Version ${info.currentVersion} → ${info.newVersion}`;
+    updateNotes.textContent = info.notes || '';
+    updateNotes.hidden = !info.notes;
+    updateInstall.hidden = false;
+}
+
+checkUpdate.addEventListener('click', () => {
+    hideLens();
+    updateDialog.showModal();
+    if (pendingUpdate) {
+        showUpdateInfo(pendingUpdate);
+    } else {
+        updateStatus.textContent = 'Checking for updates…';
+        updateNotes.hidden = true;
+        updateInstall.hidden = true;
+        window.api.checkForUpdate();
+    }
+});
+
+updateInstall.addEventListener('click', () => {
+    installingUpdate = true;
+    updateInstall.disabled = true;
+    updateClose.disabled = true;
+    updateStatus.textContent = 'Downloading update…';
+    window.api.startLiveUpdate();
+});
+
+updateClose.addEventListener('click', () => updateDialog.close());
+updateDialog.addEventListener('cancel', (event) => { if (installingUpdate) event.preventDefault(); });
+
+window.api.onUpdateAvailable?.(showUpdateInfo);
+window.api.onUpdateStatus?.((status) => {
+    if (status.type === 'pending') {
+        showUpdateInfo(status.info);
+    } else if (updateDialog.open) {
+        updateStatus.textContent = status.message;
+        if (status.type === 'error') {
+            installingUpdate = false;
+            updateInstall.disabled = false;
+            updateClose.disabled = false;
+        }
     }
 });
 

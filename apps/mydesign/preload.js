@@ -6,6 +6,9 @@ contextBridge.exposeInMainWorld('api', {
     refreshGallery: () => ipcRenderer.send('refresh-gallery'),
     startReset: () => ipcRenderer.send('start-reset'),
     stopTask: () => ipcRenderer.send('stop-automation'),
+    getSuiteTheme: legacyTheme => ipcRenderer.invoke('suite-theme:get', legacyTheme),
+    setSuiteTheme: theme => ipcRenderer.invoke('suite-theme:set', theme),
+    onSuiteTheme: callback => ipcRenderer.on('suite-theme:changed', (_event, theme) => callback(theme)),
     switchSection: (name) => ipcRenderer.send('suite-switch', name),
 
     onGalleryData: (callback) => {

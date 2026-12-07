@@ -2,7 +2,7 @@
  * Runs the Pixelcut Pro section and the MyDesigns Pro section inside ONE app.
  * Each section keeps its own original code (apps/<name>/main.js); this file only
  * decides which section window is in front and keeps the geometry in sync. */
-const { app } = require('electron');
+const { app, ipcMain } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -27,13 +27,21 @@ let started = false;
 
 const stateFile = () => path.join(app.getPath('userData'), 'suite-state.json');
 function loadState() {
-    try {
-        const n = JSON.parse(fs.readFileSync(stateFile(), 'utf8')).last;
-        if (SECTIONS[n]) return n;
-    } catch (e) {}
-    return 'pixelcut';
+    try { return JSON.parse(fs.readFileSync(stateFile(), 'utf8')) || {}; }
+    catch (_) { return {}; }
 }
-function saveState(name) { try { fs.writeFileSync(stateFile(), JSON.stringify({ last: name })); } catch (e) {} }
+const initialState = loadState();
+const validTheme = value => value === 'day' || value === 'night';
+let theme = validTheme(initialState.theme) ? initialState.theme : null;
+
+function saveState() {
+    const target = stateFile();
+    const temporary = target + '.tmp';
+    try {
+        fs.writeFileSync(temporary, JSON.stringify({ last: current, theme }), 'utf8');
+        fs.renameSync(temporary, target);
+    } catch (_) {}
+}
 
 function winOf(name) {
     const w = SECTIONS[name] && SECTIONS[name].getWindow();
@@ -77,7 +85,7 @@ function open(name) {
     const win = ensureWindow(name);
     if (!win) return;
     current = name;
-    saveState(name);
+    saveState();
 
     const leavePrev = () => {
         if (!prev || prev.isDestroyed() || prev === win) return;
@@ -112,12 +120,41 @@ app.on('second-instance', () => {
     if (w) { if (w.isMinimized()) w.restore(); w.show(); w.focus(); }
 });
 app.on('window-all-closed', () => { if (started) quitAll(); });
-require('electron').ipcMain.on('suite-switch', (_e, name) => {
+ipcMain.on('suite-switch', (_e, name) => {
     if (started && typeof name === 'string' && SECTIONS[name]) open(name);
 });
 
+function isStudioSender(event) {
+    return Object.keys(SECTIONS).some(name => {
+        const contents = winOf(name)?.webContents;
+        return contents && contents === event.sender && event.senderFrame === contents.mainFrame;
+    });
+}
+
+ipcMain.handle('suite-theme:get', (event, legacyTheme) => {
+    if (!isStudioSender(event)) throw new Error('Theme is available from Studio windows.');
+    if (!theme) {
+        theme = validTheme(legacyTheme) ? legacyTheme : 'day';
+        saveState();
+    }
+    return theme;
+});
+
+ipcMain.handle('suite-theme:set', (event, value) => {
+    if (!isStudioSender(event) || !validTheme(value)) throw new Error('Invalid Studio theme request.');
+    theme = value;
+    saveState();
+    for (const name of Object.keys(SECTIONS)) {
+        const win = winOf(name);
+        if (win) {
+            try { win.webContents.send('suite-theme:changed', theme); } catch (_) {}
+        }
+    }
+    return theme;
+});
+
 async function start() {
-    const win = open(loadState());
+    const win = open(Object.hasOwn(SECTIONS, initialState.last) ? initialState.last : 'pixelcut');
     if (!win) throw new Error('Could not create the main Studio window.');
     const contents = win.webContents;
     await new Promise((resolve, reject) => {

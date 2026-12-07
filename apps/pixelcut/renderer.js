@@ -5,7 +5,6 @@ const stopBtn = document.getElementById('stopBtn');
 const clearAllBtn = document.getElementById('clearAllBtn');
 const toggleViewBtn = document.getElementById('toggleViewBtn');
 const checkUpdateBtn = document.getElementById('checkUpdateBtn');
-const themeToggleBtn = document.getElementById('themeToggleBtn');
 const appVersionBadge = document.getElementById('appVersionBadge');
 
 const controls = document.getElementById('controls');
@@ -72,24 +71,6 @@ const SVG_ICONS = {
 
 function stripLeadingEmojis(str) {
     return String(str || '').replace(/^[\u{1F300}-\u{1FAFF}\u2600-\u27BF\s]+/u, '').trim();
-}
-
-// ==========================================================
-// 🌗 WHITE / NIGHT THEME TOGGLE (TELEGRAM STYLE)
-// ==========================================================
-function applyTheme(theme) {
-    const isDark = theme === 'dark';
-    document.body.classList.toggle('dark-theme', isDark);
-    localStorage.setItem('pixelcut_theme', isDark ? 'dark' : 'light');
-}
-
-applyTheme(localStorage.getItem('pixelcut_theme') || 'light');
-
-if (themeToggleBtn) {
-    themeToggleBtn.addEventListener('click', () => {
-        const nextTheme = document.body.classList.contains('dark-theme') ? 'light' : 'dark';
-        applyTheme(nextTheme);
-    });
 }
 
 function showToast(msg, duration = 3500) {
