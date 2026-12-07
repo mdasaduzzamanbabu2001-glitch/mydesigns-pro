@@ -12,6 +12,11 @@ const original = byId('original-preview');
 const output = byId('result-preview');
 const status = byId('status');
 const mode = byId('mode');
+const singleScale = byId('single-scale');
+const batchScale = byId('batch-scale');
+const pasteImage = document.querySelector('[data-paste-image]');
+const chooseBatchOutput = byId('batch-output-choose');
+const resetBatchOutput = byId('batch-output-default');
 const progressPanel = byId('upscale-progress');
 const progressBar = byId('progress-bar');
 const progressLabel = byId('progress-label');
@@ -48,6 +53,7 @@ let runningUpscale = false;
 let runningBatch = false;
 let stopRequested = false;
 let selectedBatch = null;
+let customBatchOutput = null;
 let batchOutputReady = false;
 let singleSent = false;
 
@@ -74,6 +80,11 @@ function setBusy(value) {
     busy = value;
     if (value) hideLens();
     pick.disabled = value;
+    pasteImage.disabled = value;
+    singleScale.disabled = value;
+    batchScale.disabled = value;
+    chooseBatchOutput.disabled = value || !selectedBatch;
+    resetBatchOutput.disabled = value;
     mode.disabled = value;
     singleMode.disabled = value;
     batchMode.disabled = value;
@@ -272,7 +283,14 @@ zone.addEventListener('drop', event => {
     selectFile(event.dataTransfer.files[0]);
 });
 
+window.addEventListener('suite-image-paste', ({ detail }) => {
+    if (busy || form.hidden) return;
+    if (detail.error) { showStatus(detail.error, true); return; }
+    selectFile(detail.files[0]);
+});
+
 mode.addEventListener('change', () => {
+    byId('single-scale-field').hidden = mode.value !== 'local';
     byId('mode-note').textContent = mode.value === 'local'
         ? 'Processes on this computer using compatible graphics hardware.'
         : 'Sends your image to the DeepAI website. Guest usage limits apply.';
@@ -296,7 +314,14 @@ form.addEventListener('submit', async event => {
             showStatus('Upscaling stopped.');
             return;
         }
-        const response = await window.api.upscale({ mode: mode.value, type: file.type, name: file.name, bytes });
+        let sourcePath = file.path || '';
+        if (!sourcePath) {
+            try { sourcePath = window.api.getFilePath(file); } catch (_) {}
+        }
+        const response = await window.api.upscale({
+            mode: mode.value, type: file.type, name: file.name, bytes,
+            sourcePath, scale: Number(singleScale.value)
+        });
         if (response.stopped) {
             resetOutput();
             showStatus('Upscaling stopped.');
@@ -305,7 +330,8 @@ form.addEventListener('submit', async event => {
         showPreview(output, 'result-size', new Blob([response.bytes], { type: response.type }));
         byId('result-prompt').hidden = true;
         byId('run-label').textContent = 'Upscale Again';
-        showStatus('Upscale complete · 100%.');
+        if (response.saveIssue) showStatus('Automatic save failed. ' + response.saveIssue, true);
+        else showStatus(response.savedName ? 'Saved ' + response.savedName : 'Upscale complete · 100%.');
     } catch (error) {
         resetOutput();
         showStatus(error.message.replace(/^.*?Error: /, ''), true);
@@ -344,63 +370,6 @@ sendPixelcut.addEventListener('click', async () => {
     }
 });
 
-const updateDialog = byId('studio-update');
-const updateInstall = byId('studio-update-install');
-const updateClose = byId('studio-update-close');
-const updateStatus = byId('studio-update-status');
-const updateNotes = byId('studio-update-notes');
-let pendingUpdate = null;
-let installingUpdate = false;
-
-function showUpdateInfo(info) {
-    pendingUpdate = info;
-    checkUpdate.querySelector('span').textContent = 'Update Available';
-    checkUpdate.classList.add('update-ready');
-    if (!updateDialog.open || installingUpdate) return;
-    updateStatus.textContent = `Version ${info.currentVersion} → ${info.newVersion}`;
-    updateNotes.textContent = info.notes || '';
-    updateNotes.hidden = !info.notes;
-    updateInstall.hidden = false;
-}
-
-checkUpdate.addEventListener('click', () => {
-    hideLens();
-    updateDialog.showModal();
-    if (pendingUpdate) {
-        showUpdateInfo(pendingUpdate);
-    } else {
-        updateStatus.textContent = 'Checking for updates…';
-        updateNotes.hidden = true;
-        updateInstall.hidden = true;
-        window.api.checkForUpdate();
-    }
-});
-
-updateInstall.addEventListener('click', () => {
-    installingUpdate = true;
-    updateInstall.disabled = true;
-    updateClose.disabled = true;
-    updateStatus.textContent = 'Downloading update…';
-    window.api.startLiveUpdate();
-});
-
-updateClose.addEventListener('click', () => updateDialog.close());
-updateDialog.addEventListener('cancel', (event) => { if (installingUpdate) event.preventDefault(); });
-
-window.api.onUpdateAvailable?.(showUpdateInfo);
-window.api.onUpdateStatus?.((status) => {
-    if (status.type === 'pending') {
-        showUpdateInfo(status.info);
-    } else if (updateDialog.open) {
-        updateStatus.textContent = status.message;
-        if (status.type === 'error') {
-            installingUpdate = false;
-            updateInstall.disabled = false;
-            updateClose.disabled = false;
-        }
-    }
-});
-
 function showBatchMode(enabled) {
     hideLens();
     historyPanel.hidden = true;
@@ -429,7 +398,7 @@ function renderHistory({ totals, recent }) {
     byId('stat-duration').textContent = latest ? duration(latest.durationMs) : '—';
     byId('stat-last').textContent = latest ? datetime.format(new Date(latest.at)) : '—';
     byId('history-empty').textContent = recent.length ? '' : 'Your upscales will appear here.';
-    const model = { batch: 'Batch 4×', local: 'Upscayl Lite', online: 'DeepAI Online' };
+    const model = { batch: 'Batch · Upscayl Lite', local: 'Upscayl Lite', online: 'DeepAI Online' };
     const statusLabel = { completed: 'Completed', partial: 'Partial', failed: 'Failed', stopped: 'Stopped' };
     byId('history-list').replaceChildren(...recent.map(entry => {
         const item = document.createElement('li');
@@ -476,15 +445,44 @@ batchMode.addEventListener('click', () => showBatchMode(true));
 batchChoose.addEventListener('click', async () => {
     setBusy(true);
     try {
-        const selection = await window.api.selectBatchFolder();
+        const selection = await window.api.selectBatchFolder(Number(batchScale.value));
         if (!selection) return;
         selectedBatch = selection;
         batchOutputReady = false;
         byId('batch-input').textContent = selection.input;
-        byId('batch-output').textContent = selection.output;
+        customBatchOutput = null;
+        showBatchDestination();
         batchProgress.hidden = true;
         batchErrors.hidden = true;
         showBatchStatus(selection.count ? selection.count + ' images ready.' : 'No supported images found.');
+    } catch (error) {
+        showBatchStatus(error.message.replace(/^.*?Error: /, ''), true);
+    } finally {
+        setBusy(false);
+    }
+});
+
+function showBatchDestination() {
+    const label = batchScale.value + 'x Output Folder';
+    byId('batch-output').textContent = customBatchOutput || (selectedBatch
+        ? selectedBatch.output.replace(/\d+x Output Folder$/, label)
+        : label + ', beside the input folder');
+    resetBatchOutput.hidden = !customBatchOutput;
+}
+
+batchScale.addEventListener('change', showBatchDestination);
+resetBatchOutput.addEventListener('click', () => {
+    customBatchOutput = null;
+    showBatchDestination();
+});
+chooseBatchOutput.addEventListener('click', async () => {
+    if (busy || !selectedBatch) return;
+    setBusy(true);
+    try {
+        const folder = await window.api.selectBatchOutput();
+        if (!folder) return;
+        customBatchOutput = folder;
+        showBatchDestination();
     } catch (error) {
         showBatchStatus(error.message.replace(/^.*?Error: /, ''), true);
     } finally {
@@ -508,7 +506,9 @@ batchStart.addEventListener('click', async () => {
     batchBar.value = 0;
     showBatchStatus('Preparing batch…');
     try {
-        const summary = await window.api.runBatch(batchTransferMode.value);
+        const summary = await window.api.runBatch({
+            transferMode: batchTransferMode.value, scale: Number(batchScale.value), useCustom: Boolean(customBatchOutput)
+        });
         if (summary.stopped) batchProgress.hidden = true;
         else batchBar.value = 100;
         batchOutputReady = Boolean(summary.output);

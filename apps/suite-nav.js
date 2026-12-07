@@ -217,6 +217,139 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeHistory(); });
   window.addEventListener('suite-updates', function () { if (uph.classList.contains('open')) renderHistory(); });
 
+  var updateButton = nav.querySelector('#checkUpdateBtn');
+  var updateDialog = document.createElement('dialog');
+  updateDialog.id = 'suite-update-dialog';
+  updateDialog.setAttribute('aria-labelledby', 'suite-update-title');
+  updateDialog.innerHTML = '<h2 id="suite-update-title">Suite Update</h2>' +
+    '<p role="status"></p><p class="suite-update-notes" hidden></p>' +
+    '<div class="suite-update-actions"><button type="button" data-close>Close</button>' +
+    '<button type="button" data-install hidden>Update &amp; Restart</button></div>';
+  document.body.appendChild(updateDialog);
+
+  var updateStyle = document.createElement('style');
+  updateStyle.textContent = `
+    #suite-update-dialog { width:min(440px, calc(100vw - 56px)); box-sizing:border-box; padding:22px; border:1px solid #b8cce2; border-radius:16px; background:#fff; color:#14243a; box-shadow:0 20px 64px #02091966; }
+    body:is(.night-mode,.dark-theme) #suite-update-dialog, html[data-theme="night"] #suite-update-dialog { background:#121c2b; color:#edf5ff; border-color:#324258; }
+    #suite-update-dialog::backdrop { background:#060d1a99; }
+    #suite-update-dialog h2 { margin:0; font-size:18px; color:inherit; }
+    #suite-update-dialog p { margin:12px 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+    #suite-update-dialog .suite-update-notes { max-height:35vh; overflow:auto; font-size:13px; }
+    #suite-update-dialog .suite-update-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:18px; }
+    #suite-update-dialog button { padding:7px 12px; min-height:32px; border:1px solid #7890a755; border-radius:8px; color:inherit; background:#7890a71a; font:inherit; font-size:12px; cursor:pointer; }
+    #suite-update-dialog button[data-install] { background:#0965bb; color:white; }
+    #suite-update-dialog button:disabled { opacity:.6; cursor:default; }
+    #suite-update-dialog [hidden] { display:none !important; }
+    #checkUpdateBtn.update-ready { background:#067348; color:#fff; border-color:transparent; }
+    button[data-paste-image] { display:inline-flex; align-items:center; justify-content:center; gap:7px; }
+  `;
+  document.head.appendChild(updateStyle);
+
+  var updateMessage = updateDialog.querySelector('[role="status"]');
+  var updateNotes = updateDialog.querySelector('.suite-update-notes');
+  var installButton = updateDialog.querySelector('[data-install]');
+  var closeUpdateButton = updateDialog.querySelector('[data-close]');
+  var pendingUpdate;
+  var installingUpdate = false;
+
+  function showUpdateInfo(info) {
+    pendingUpdate = info;
+    updateButton.classList.add('update-ready');
+    updateButton.querySelector('span').textContent = 'Update Available';
+    if (!updateDialog.open || installingUpdate) return;
+    updateMessage.textContent = 'v' + info.currentVersion + ' → v' + info.newVersion;
+    updateNotes.textContent = info.notes || '';
+    updateNotes.hidden = !info.notes;
+    installButton.hidden = false;
+  }
+
+  updateButton.addEventListener('click', function () {
+    if (document.body.classList.contains('view-active')) document.getElementById('toggleViewBtn')?.click();
+    updateDialog.showModal();
+    if (pendingUpdate) {
+      showUpdateInfo(pendingUpdate);
+    } else {
+      updateMessage.textContent = 'Checking for updates…';
+      window.api.checkForUpdate(true);
+    }
+  });
+  installButton.addEventListener('click', function () {
+    installingUpdate = true;
+    installButton.disabled = closeUpdateButton.disabled = true;
+    updateMessage.textContent = 'Downloading update…';
+    window.api.startLiveUpdate();
+  });
+  closeUpdateButton.addEventListener('click', function () { updateDialog.close(); });
+  updateDialog.addEventListener('cancel', function (event) { if (installingUpdate) event.preventDefault(); });
+  window.api?.onUpdateAvailable?.(showUpdateInfo);
+  window.api?.onUpdateStatus?.(function (status) {
+    if (status.type === 'pending') {
+      showUpdateInfo(status.info);
+      return;
+    }
+    if (updateDialog.open) {
+      if (status.type !== 'toast' || (!pendingUpdate && !installingUpdate)) {
+        updateMessage.textContent = status.message;
+      }
+      if (status.type === 'error') {
+        installingUpdate = false;
+        installButton.disabled = closeUpdateButton.disabled = false;
+      }
+    } else if (status.type === 'toast' && !/Your app is up to date/i.test(status.message)) {
+      window.dispatchEvent(new CustomEvent('suite-background-update', { detail: status.message }));
+    }
+  });
+
+  function deliverClipboard(detail) {
+    window.dispatchEvent(new CustomEvent('suite-image-paste', { detail: detail }));
+  }
+
+  document.addEventListener('paste', function (event) {
+    if (event.target.closest?.('input:not([type="file"]), textarea, [contenteditable="true"]')) return;
+    var files = Array.from(event.clipboardData?.files || []).filter(file => file.type.startsWith('image/'));
+    if (!files.length) return;
+    event.preventDefault();
+    deliverClipboard({ files: files });
+  });
+  document.querySelector('[data-paste-image]')?.addEventListener('click', async function () {
+    try {
+      var bytes = await window.api.readClipboardImage();
+      if (!bytes) { deliverClipboard({ error: 'Copy an image to the clipboard first.' }); return; }
+      deliverClipboard({ files: [new File([bytes], 'Clipboard Image.png', { type: 'image/png' })] });
+    } catch (error) {
+      deliverClipboard({ error: error.message.replace(/^.*?Error: /, '') });
+    }
+  });
+
+  var iconMotions = [
+    [/paste|clipboard/, 'translateY(2px) scale(.95)'],
+    [/send|forward/, 'translate(2px,-2px)'],
+    [/history|recent/, 'rotate(-19deg)'],
+    [/update|refresh|reset|retry/, 'rotate(30deg)'],
+    [/stop|pause|clear|delete|remove/, 'scale(.88)'],
+    [/download|save|export/, 'translateY(3px)'],
+    [/select|choose|pick|upload|drop/, 'translateY(-3px) scale(1.06)'],
+    [/start|play|upscale/, 'translateX(2px) scale(1.08)'],
+    [/night|theme|day/, 'rotate(17deg) scale(1.08)'],
+    [/back|previous/, 'translateX(-3px)'],
+    [/next|open/, 'translateX(3px)']
+  ];
+  var reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  var iconAnimations = new WeakMap();
+  document.addEventListener('pointerover', function (event) {
+    if (reduceMotion.matches || event.pointerType === 'touch') return;
+    var button = event.target.closest?.('button:not(:disabled), [role="button"]:not([aria-disabled="true"])');
+    if (!button || button.contains(event.relatedTarget)) return;
+    var label = (button.getAttribute('aria-label') || button.title || button.textContent || button.id).trim().toLowerCase();
+    var motion = iconMotions.find(([pattern]) => pattern.test(label))?.[1] || 'scale(1.12)';
+    button.querySelectorAll('svg').forEach(function (icon) {
+      iconAnimations.get(icon)?.cancel();
+      iconAnimations.set(icon, icon.animate([
+        { transform: 'none' }, { transform: motion, offset: .44 }, { transform: 'none' }
+      ], { duration: 500, easing: 'ease-in-out' }));
+    });
+  });
+
   var tabs = nav.querySelectorAll('.s-tab');
   Array.prototype.forEach.call(tabs, function (t) {
     if (t.getAttribute('data-target') === active) t.classList.add('active');

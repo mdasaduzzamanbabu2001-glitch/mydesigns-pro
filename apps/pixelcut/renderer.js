@@ -4,7 +4,6 @@ const startBtn = document.getElementById('startBtn');
 const stopBtn = document.getElementById('stopBtn');
 const clearAllBtn = document.getElementById('clearAllBtn');
 const toggleViewBtn = document.getElementById('toggleViewBtn');
-const checkUpdateBtn = document.getElementById('checkUpdateBtn');
 const appVersionBadge = document.getElementById('appVersionBadge');
 
 const controls = document.getElementById('controls');
@@ -35,12 +34,6 @@ const filterFailedBtn = document.getElementById('filterFailedBtn');
 const clearHistoryBtn = document.getElementById('clearHistoryBtn');
 
 // Update Modal Elements
-const updateModalOverlay = document.getElementById('updateModalOverlay');
-const updateVersionPill = document.getElementById('updateVersionPill');
-const updateNotesBox = document.getElementById('updateNotesBox');
-const updateStatusText = document.getElementById('updateStatusText');
-const confirmUpdateBtn = document.getElementById('confirmUpdateBtn');
-const closeUpdateModalBtn = document.getElementById('closeUpdateModalBtn');
 const toastBanner = document.getElementById('toastBanner');
 
 const HISTORY_STORAGE_KEY = 'pixelcut_last_batch_history';
@@ -316,87 +309,7 @@ if (window.api.onAppVersion) {
     });
 }
 
-(function () {
-    const st = document.createElement('style');
-    st.textContent = '#checkUpdateBtn.update-ready{background:linear-gradient(135deg,#10b981,#059669)!important;color:#fff!important;border-color:transparent!important;animation:updReadyPulse 1.8s ease-in-out infinite}@keyframes updReadyPulse{0%,100%{box-shadow:0 0 0 0 rgba(16,185,129,.55)}50%{box-shadow:0 0 0 7px rgba(16,185,129,0)}}';
-    document.head.appendChild(st);
-})();
-let pendingUpdateInfo = null;
-function markUpdateReady(info) {
-    pendingUpdateInfo = info;
-    if (!checkUpdateBtn) return;
-    checkUpdateBtn.classList.add('update-ready');
-    const s = checkUpdateBtn.querySelector('span');
-    if (s) s.textContent = 'Update Available';
-    checkUpdateBtn.title = 'New version v' + info.newVersion + ' is ready - click to update';
-}
-
-function showUpdateModal(info) {
-    if (isViewVisible) {
-        setWebsiteViewMode(false);
-    }
-    updateVersionPill.innerText = `v${info.currentVersion} → v${info.newVersion}`;
-    updateNotesBox.innerText = stripLeadingEmojis(info.notes) || "New features and bug fixes are ready to install!";
-    updateStatusText.style.display = 'none';
-    confirmUpdateBtn.disabled = false;
-    confirmUpdateBtn.innerHTML = `${SVG_ICONS.bolt}<span>Update &amp; Restart Now</span>`;
-    closeUpdateModalBtn.style.display = 'inline-flex';
-    updateModalOverlay.style.display = 'flex';
-}
-
-if (checkUpdateBtn) {
-    checkUpdateBtn.addEventListener('click', () => {
-        if (pendingUpdateInfo) { showUpdateModal(pendingUpdateInfo); return; }
-        showToast("Checking online for updates...");
-        window.api.checkForUpdate(true);
-    });
-}
-
-if (window.api.onUpdateAvailable) {
-    window.api.onUpdateAvailable((info) => {
-        markUpdateReady(info);
-        showUpdateModal(info);
-    });
-}
-
-if (confirmUpdateBtn) {
-    confirmUpdateBtn.addEventListener('click', () => {
-        confirmUpdateBtn.disabled = true;
-        confirmUpdateBtn.innerText = "Updating...";
-        closeUpdateModalBtn.style.display = 'none';
-        updateStatusText.style.display = 'block';
-        updateStatusText.style.color = 'var(--accent)';
-        updateStatusText.innerText = "Downloading latest code files...";
-        window.api.startLiveUpdate();
-    });
-}
-
-if (closeUpdateModalBtn) {
-    closeUpdateModalBtn.addEventListener('click', () => {
-        updateModalOverlay.style.display = 'none';
-    });
-}
-
-if (window.api.onUpdateStatus) {
-    window.api.onUpdateStatus((status) => {
-        if (status.type === 'progress') {
-            updateStatusText.style.display = 'block';
-            updateStatusText.style.color = 'var(--accent)';
-            updateStatusText.innerText = stripLeadingEmojis(status.message);
-        } else if (status.type === 'error') {
-            updateStatusText.style.display = 'block';
-            updateStatusText.style.color = '#ef4444';
-            updateStatusText.innerText = stripLeadingEmojis(status.message);
-            confirmUpdateBtn.disabled = false;
-            confirmUpdateBtn.innerHTML = `${SVG_ICONS.refresh}<span>Retry Update</span>`;
-            closeUpdateModalBtn.style.display = 'inline-flex';
-        } else if (status.type === 'pending') {
-            markUpdateReady(status.info);
-        } else if (status.type === 'toast') {
-            showToast(status.message, 4000);
-        }
-    });
-}
+window.addEventListener('suite-background-update', event => showToast(event.detail, 4000));
 
 // ==========================================================
 // ⚡ INSTANT, FRAME-SYNCED WEBSITE POPUP TOGGLE
@@ -545,6 +458,12 @@ async function addSelectedFiles(filesArray) {
         updateQueueText();
     }
 }
+
+window.addEventListener('suite-image-paste', ({ detail }) => {
+  if (selectFileBtn.disabled) return;
+  if (detail.error) { showToast(detail.error); return; }
+  processSelectedFiles(detail.files).catch(error => showToast(error.message));
+});
 
 fileInput.addEventListener('change', async (e) => {
     const files = Array.from(e.target.files);

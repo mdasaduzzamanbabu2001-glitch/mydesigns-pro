@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('api', {
+    readClipboardImage: () => ipcRenderer.invoke('suite-image:clipboard'),
     takeSuiteTransfer: () => ipcRenderer.invoke('pixelcut:take-transfer'),
     runSuiteTransfer: id => ipcRenderer.invoke('pixelcut:run-transfer', id),
     finishSuiteTransfer: id => ipcRenderer.invoke('pixelcut:finish-transfer', id),

@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('api', {
+    readClipboardImage: () => ipcRenderer.invoke('suite-image:clipboard'),
     startTask: (data) => ipcRenderer.send('start-automation', data),
     toggleView: (show) => ipcRenderer.send('toggle-view', show),
     refreshGallery: () => ipcRenderer.send('refresh-gallery'),

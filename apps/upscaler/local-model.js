@@ -27,7 +27,35 @@ const runtimes = {
 const models = path.join(__dirname, 'models');
 const pngHeader = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
-async function runLocalModel(bytes, extension, signal, maxOutput, report = () => {}) {
+const crcTable = Uint32Array.from({ length: 256 }, (_, n) => {
+    for (let bit = 0; bit < 8; bit++) n = (n >>> 1) ^ ((n & 1) ? 0xedb88320 : 0);
+    return n;
+});
+
+function validatePNG(image) {
+    const fail = () => { throw new Error('The engine produced an incomplete or invalid PNG.'); };
+    if (!image.subarray(0, 8).equals(pngHeader)) fail();
+    let foundData = false;
+    for (let offset = 8; offset + 12 <= image.length;) {
+        const length = image.readUInt32BE(offset);
+        const end = offset + 8 + length;
+        if (end + 4 > image.length) fail();
+        const type = image.toString('ascii', offset + 4, offset + 8);
+        if (offset === 8 && (type !== 'IHDR' || length !== 13)) fail();
+        let crc = 0xffffffff;
+        for (let i = offset + 4; i < end; i++) crc = crcTable[(crc ^ image[i]) & 0xff] ^ (crc >>> 8);
+        if (((crc ^ 0xffffffff) >>> 0) !== image.readUInt32BE(end)) fail();
+        if (type === 'IDAT') foundData = true;
+        if (type === 'IEND') {
+            if (!foundData || length !== 0 || end + 4 !== image.length) fail();
+            return;
+        }
+        offset = end + 4;
+    }
+    fail();
+}
+
+async function runLocalModel(bytes, extension, signal, maxOutput, report = () => {}, scale = 4) {
     const runtime = runtimes[process.platform];
     if (!runtime?.arch.includes(process.arch)) {
         throw new Error('Local 4× is unavailable on this system. Choose DeepAI Online instead.');
@@ -57,7 +85,7 @@ async function runLocalModel(bytes, extension, signal, maxOutput, report = () =>
         await fs.writeFile(enginePath, engine, { mode: 0o700 });
         await fs.writeFile(input, bytes, { mode: 0o600 });
         const args = ['-i', input, '-o', output, '-m', models,
-            '-n', 'upscayl-lite-4x', '-z', '4', '-s', '4', '-f', 'png'];
+            '-n', 'upscayl-lite-4x', '-z', '4', '-s', String(scale), '-f', 'png'];
         try {
             report('Processing locally');
             const running = runEngine(enginePath, args, {
@@ -98,9 +126,7 @@ async function runLocalModel(bytes, extension, signal, maxOutput, report = () =>
         }
         if (info.size > maxOutput) throw new Error('The local result exceeds 80 MB. Try a smaller image.');
         const image = await fs.readFile(output);
-        if (image.length < 24 || !image.subarray(0, pngHeader.length).equals(pngHeader)) {
-            throw new Error('The local engine did not produce a valid PNG.');
-        }
+        validatePNG(image);
         return { bytes: image, type: 'image/png', extension: 'png' };
     } finally {
         await fs.rm(jobDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }).catch(() => {});

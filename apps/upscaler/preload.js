@@ -1,8 +1,9 @@
 'use strict';
 
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('api', {
+    readClipboardImage: () => ipcRenderer.invoke('suite-image:clipboard'),
     getSuiteTheme: legacyTheme => ipcRenderer.invoke('suite-theme:get', legacyTheme),
     setSuiteTheme: theme => ipcRenderer.invoke('suite-theme:set', theme),
     onSuiteTheme: callback => ipcRenderer.on('suite-theme:changed', (_event, theme) => callback(theme)),
@@ -17,8 +18,10 @@ contextBridge.exposeInMainWorld('api', {
     onUpscaleProgress: callback => {
         ipcRenderer.on('upscaler:progress', (_event, progress) => callback(progress));
     },
-    selectBatchFolder: () => ipcRenderer.invoke('upscaler:batch-select'),
-    runBatch: mode => ipcRenderer.invoke('upscaler:batch-run', mode),
+    getFilePath: file => webUtils?.getPathForFile?.(file) || '',
+    selectBatchFolder: scale => ipcRenderer.invoke('upscaler:batch-select', scale),
+    selectBatchOutput: () => ipcRenderer.invoke('upscaler:batch-output-select'),
+    runBatch: options => ipcRenderer.invoke('upscaler:batch-run', options),
     openBatchOutput: () => ipcRenderer.invoke('upscaler:batch-open'),
     onBatchProgress: callback => {
         ipcRenderer.on('upscaler:batch-progress', (_event, progress) => callback(progress));

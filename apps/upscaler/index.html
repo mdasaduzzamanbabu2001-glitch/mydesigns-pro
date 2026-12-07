@@ -24,7 +24,7 @@
                 </button>
                 <div class="studio-modes" role="group" aria-label="Processing mode">
                     <button id="single-mode" type="button" aria-pressed="true">Single Image</button>
-                    <button id="batch-mode" type="button" aria-pressed="false">Batch 4×</button>
+                    <button id="batch-mode" type="button" aria-pressed="false">Batch</button>
                 </div>
             </div>
         </header>
@@ -38,6 +38,7 @@
                         <option value="online">DeepAI Super Resolution · Online</option>
                     </select>
                 </div>
+                <div class="mode-field" id="single-scale-field"><label for="single-scale">Output scale</label><select id="single-scale"><option value="1">1×</option><option value="2">2×</option><option value="3">3×</option><option value="4" selected>4× (Recommended)</option></select></div>
                 <p class="notice" id="mode-note">Processes on this computer using compatible graphics hardware.</p>
             </div>
 
@@ -52,7 +53,7 @@
                                 <strong>Drop an image here</strong>
                                 <span>PNG, JPG or WebP · up to 20 MB</span>
                             </div>
-                            <button class="action-btn choose-btn" id="pick" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2zM12 11v6m-3-3h6"/></svg> Choose Image</button>
+                            <div class="preview-input-actions"><button class="action-btn choose-btn" id="pick" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2zM12 11v6m-3-3h6"/></svg> Choose Image</button> <button class="action-btn" data-paste-image type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 5H6a2 2 0 0 0-2 2v13h16V7a2 2 0 0 0-2-2h-3M9 3h6v5H9zM7 17l4-4 2 2 2-2 2 2"/></svg> Paste Image</button></div>
                         </div>
                         <input id="image-file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
                     </div>
@@ -90,7 +91,7 @@
         <section id="batch-panel" class="batch-panel" aria-labelledby="batch-title" hidden>
             <div class="batch-heading">
                 <div>
-                    <h2 id="batch-title">Batch 4×</h2>
+                    <h2 id="batch-title">Batch</h2>
                     <p>Upscayl Lite processes PNG, JPG and WebP images in the selected folder on this computer.</p>
                 </div>
                 <button id="batch-choose" class="action-btn choose-btn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2zM12 11v6m-3-3h6"/></svg> Choose Folder</button>
@@ -99,13 +100,20 @@
                 <dt>Input folder</dt><dd id="batch-input">No folder selected</dd>
                 <dt>Output folder</dt><dd id="batch-output">4x Output Folder, beside the input folder</dd>
             </dl>
-            <div class="mode-field batch-transfer">
+            <div class="batch-actions">
+                <button id="batch-output-choose" type="button" disabled>Choose Output Folder</button>
+                <button id="batch-output-default" type="button" hidden>Use Default Folder</button>
+            </div>
+            <div class="batch-options">
+            <div class="mode-field" id="batch-scale-field"><label for="batch-scale">Output scale</label><select id="batch-scale"><option value="1">1×</option><option value="2">2×</option><option value="3">3×</option><option value="4" selected>4× (Recommended)</option></select></div>
+            <div class="mode-field">
                 <label for="batch-transfer-mode">Send output to Pixelcut</label>
                 <select id="batch-transfer-mode">
                     <option value="none">Do not send</option>
                     <option value="each">Send each image as it finishes</option>
                     <option value="after">Send together when the batch finishes</option>
                 </select>
+            </div>
             </div>
             <div class="batch-actions">
                 <button id="batch-start" class="action-btn primary" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg> Start Batch</button>
@@ -135,15 +143,6 @@
             <ul id="history-list" class="history-list"></ul>
         </section>
     </main>
-    <dialog id="studio-update" class="studio-update" aria-labelledby="studio-update-title">
-        <h2 id="studio-update-title">Suite Update</h2>
-        <p id="studio-update-notes" hidden></p>
-        <p id="studio-update-status" role="status" aria-live="polite"></p>
-        <div class="studio-update-actions">
-            <button id="studio-update-close" type="button">Close</button>
-            <button id="studio-update-install" class="primary" type="button" hidden>Update &amp; Restart</button>
-        </div>
-    </dialog>
     <div id="comparison-lens" class="comparison-lens" aria-hidden="true" hidden>
         <canvas id="comparison-canvas"></canvas>
         <span class="lens-divider"></span>

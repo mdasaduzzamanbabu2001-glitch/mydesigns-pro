@@ -600,7 +600,13 @@ app.on('browser-window-created', (_event, win) => {
 });
 
 async function checkForUpdate(isManual, preferred) {
-    if (updating || checking) return;
+    if (updating || checking) {
+        if (isManual) {
+            const message = updating ? 'An update is being installed.' : 'An update check is already running. Try again in a moment.';
+            notify('update-status', { type: 'toast', message }, preferred);
+        }
+        return;
+    }
     checking = true;
     lastCheckAt = Date.now();
     try {

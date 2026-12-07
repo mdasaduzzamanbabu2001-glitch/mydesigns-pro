@@ -2,7 +2,7 @@
  * Runs the Pixelcut Pro section and the MyDesigns Pro section inside ONE app.
  * Each section keeps its own original code (apps/<name>/main.js); this file only
  * decides which section window is in front and keeps the geometry in sync. */
-const { app, ipcMain } = require('electron');
+const { app, clipboard, ipcMain } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -172,6 +172,15 @@ function isStudioSender(event) {
         return contents && contents === event.sender && event.senderFrame === contents.mainFrame;
     });
 }
+
+ipcMain.handle('suite-image:clipboard', event => {
+    if (!isStudioSender(event)) throw new Error('Clipboard access is available from Studio windows.');
+    const image = clipboard.readImage();
+    if (image.isEmpty()) return null;
+    const bytes = image.toPNG();
+    if (bytes.length > 20 * 1024 * 1024) throw new Error('The clipboard image exceeds 20 MB.');
+    return bytes;
+});
 
 ipcMain.handle('suite-theme:get', (event, legacyTheme) => {
     if (!isStudioSender(event)) throw new Error('Theme is available from Studio windows.');

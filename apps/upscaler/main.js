@@ -2,7 +2,7 @@
 
 const { app, BrowserWindow, dialog, ipcMain, session, shell } = require('electron');
 const fs = require('node:fs/promises');
-const { COPYFILE_EXCL } = require('node:fs').constants;
+const { randomUUID } = require('node:crypto');
 const path = require('node:path');
 const os = require('node:os');
 const { runLocalModel } = require('./local-model');
@@ -25,6 +25,7 @@ let controller = null;
 let batchFolder = null;
 let lastOutputFolder = null;
 let sendToPixelcut = null;
+const scaleFactor = value => [1, 2, 3, 4].includes(value) ? value : 4;
 const BATCH_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp']);
 
 function assertStudio(event) {
@@ -184,6 +185,7 @@ async function upscale(event, request) {
     assertStudio(event);
     if (processing || saving) throw new Error('Wait for the current action to finish.');
     const localMode = request?.mode === 'local';
+    const scale = scaleFactor(request?.scale);
     const extension = IMAGE_EXTENSIONS.get(request?.type);
     if (!extension || !(request.bytes instanceof Uint8Array) ||
         !request.bytes.length || request.bytes.length > MAX_INPUT) {
@@ -210,13 +212,23 @@ async function upscale(event, request) {
     try {
         if (localMode) report('Preparing local engine');
         const { bytes, type, extension: outputExtension } = localMode
-            ? await runLocalModel(request.bytes, extension, job.signal, MAX_OUTPUT, report)
+            ? await runLocalModel(request.bytes, extension, job.signal, MAX_OUTPUT, report, scale)
             : await runWebsiteJob(request, extension, job, report);
         job.signal.throwIfAborted();
-        result = { bytes, extension: outputExtension, type };
+        const name = outputName(request.name, outputExtension, localMode ? scale + 'x' : 'upscaled');
+        result = { bytes, extension: outputExtension, type, name };
         history.completed = 1;
         history.status = 'completed';
-        return { bytes, type };
+        let savedName;
+        let saveIssue;
+        try {
+            const folder = await singleOutputFolder(request.sourcePath, request.bytes);
+            await fs.mkdir(folder, { recursive: true });
+            savedName = path.basename(await writeOutput(folder, name, bytes));
+        } catch (error) {
+            saveIssue = error.message;
+        }
+        return { bytes, type, savedName, saveIssue };
     } catch (error) {
         if (job.signal.reason === USER_STOP) {
             history.status = 'stopped';
@@ -235,16 +247,15 @@ async function upscale(event, request) {
     }
 }
 
-async function saveResult(event, originalName) {
+async function saveResult(event) {
     assertStudio(event);
     if (processing || saving || !result) return false;
-    const { bytes, extension } = result;
-    const base = path.parse(String(originalName || '').replace(/[\\/<>:"|?*\x00-\x1f]/g, '_')).name.slice(0, 120);
+    const { bytes, extension, name } = result;
     saving = true;
     try {
         const destination = await dialog.showSaveDialog(win, {
             title: 'Save upscaled image',
-            defaultPath: (base || 'image') + '-upscaled.' + extension,
+            defaultPath: name,
             filters: [{ name: extension.toUpperCase() + ' image', extensions: [extension] }]
         });
         if (destination.canceled || !destination.filePath) return false;
@@ -255,16 +266,14 @@ async function saveResult(event, originalName) {
     }
 }
 
-async function sendSingleToPixelcut(event, originalName) {
+async function sendSingleToPixelcut(event) {
     assertStudio(event);
     if (processing || saving || !result) return false;
     if (!sendToPixelcut) throw new Error('Pixelcut Studio is unavailable.');
     saving = true;
     let temporaryFolder;
     try {
-        const { bytes, extension, type } = result;
-        const base = path.parse(String(originalName || '').replace(/[\\/<>:"|?*\x00-\x1f]/g, '_')).name.slice(0, 60) || 'image';
-        const name = base + '-upscaled.' + extension;
+        const { bytes, type, name } = result;
         temporaryFolder = await fs.mkdtemp(path.join(os.tmpdir(), 'suite-pixelcut-'));
         const sourcePath = path.join(temporaryFolder, name);
         await fs.writeFile(sourcePath, bytes, { mode: 0o600 });
@@ -283,44 +292,97 @@ async function listBatchImages(folder) {
         .map(entry => entry.name).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 }
 
-async function chooseBatchFolder(event) {
+async function chooseBatchFolder(event, scale) {
     assertStudio(event);
     if (processing || saving) return null;
     const selection = await dialog.showOpenDialog(win, { title: 'Choose a folder of images', properties: ['openDirectory'] });
     if (selection.canceled || !selection.filePaths.length) return null;
     const input = await fs.realpath(selection.filePaths[0]);
     const parent = path.dirname(input);
-    const output = path.join(parent, '4x Output Folder');
+    const output = path.join(parent, scaleFactor(scale) + 'x Output Folder');
     if (input === parent || input.toLowerCase() === output.toLowerCase()) {
         throw new Error('Choose an input folder beside which the output folder can be created.');
     }
     const count = (await listBatchImages(input)).length;
-    batchFolder = { input, output };
+    batchFolder = { input, customOutput: null };
     lastOutputFolder = null;
     return { input, output, count };
 }
 
-async function writeBatchImage(tempFile, folder, original, bytes) {
-    await fs.writeFile(tempFile, bytes, { mode: 0o600 });
-    const base = Array.from(path.parse(original).name).slice(0, 60).join('');
-    for (let suffix = 1; ; suffix++) {
-        const name = base + '-4x' + (suffix > 1 ? '-' + suffix : '') + '.png';
-        try {
-            const destination = path.join(folder, name);
-            await fs.copyFile(tempFile, destination, COPYFILE_EXCL);
-            return destination;
-        } catch (error) {
-            if (error.code !== 'EEXIST') throw error;
+async function chooseBatchOutput(event) {
+    assertStudio(event);
+    if (processing || saving || !batchFolder) return null;
+    const selection = await dialog.showOpenDialog(win, {
+        title: 'Choose the upscaled output folder',
+        properties: ['openDirectory', 'createDirectory']
+    });
+    if (selection.canceled || !selection.filePaths.length) return null;
+    const output = await fs.realpath(selection.filePaths[0]);
+    if (output.toLowerCase() === batchFolder.input.toLowerCase()) {
+        throw new Error('Choose an output folder different from the input folder.');
+    }
+    batchFolder.customOutput = output;
+    return output;
+}
+
+async function singleOutputFolder(sourcePath, bytes) {
+    if (typeof sourcePath !== 'string' || !path.isAbsolute(sourcePath)) return app.getPath('downloads');
+    const info = await fs.stat(sourcePath);
+    if (!info.isFile() || info.size !== bytes.length ||
+        !(await fs.readFile(sourcePath)).equals(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength))) {
+        throw new Error('The source file changed. Select it again or save the preview manually.');
+    }
+    return path.dirname(sourcePath);
+}
+
+function outputName(name, extension, suffix, sequence = '') {
+    const clean = String(name || '').replace(/[\\/<>:"|?*\x00-\x1f]/g, '_');
+    const base = Array.from(path.parse(clean).name).slice(0, 48).join('').replace(/[. ]+$/, '') || 'image';
+    return base + sequence + '-' + suffix + '.' + extension;
+}
+
+async function writeOutput(directory, filename, bytes) {
+    // Write to a separate inode before publishing a completed image.
+    const temp = path.join(directory, '.upscale-' + randomUUID() + '.tmp');
+    const extension = path.extname(filename);
+    const stem = filename.slice(0, -extension.length);
+    const split = stem.lastIndexOf('-');
+    const variant = sequence => stem.slice(0, split) + sequence + stem.slice(split) + extension;
+    try {
+        await fs.writeFile(temp, bytes, { mode: 0o600, flag: 'wx' });
+        for (let number = 1; ; number++) {
+            const dest = path.join(directory, number === 1 ? filename : variant('-' + number));
+            try {
+                await fs.link(temp, dest);
+                return dest;
+            } catch (error) {
+                if (error.code === 'EEXIST') continue;
+                if (!['ENOTSUP', 'EOPNOTSUPP', 'EPERM', 'EXDEV', 'ENOSYS'].includes(error.code)) throw error;
+                let fallback = dest;
+                try {
+                    await fs.lstat(dest);
+                    fallback = path.join(directory, variant('-' + randomUUID().slice(0, 8)));
+                } catch (statError) {
+                    if (statError.code !== 'ENOENT') throw statError;
+                }
+                await fs.rename(temp, fallback);
+                return fallback;
+            }
         }
+    } finally {
+        await fs.rm(temp, { force: true }).catch(() => {});
     }
 }
 
-async function runBatch(event, transferMode) {
+async function runBatch(event, { transferMode, scale, useCustom } = {}) {
     assertStudio(event);
     if (processing || saving) throw new Error('Wait for the current action to finish.');
     if (!batchFolder) throw new Error('Choose an image folder first.');
 
-    const { input, output } = batchFolder;
+    const { input, customOutput } = batchFolder;
+    scale = scaleFactor(scale);
+    const output = useCustom && customOutput ? customOutput : path.join(path.dirname(input), scale + 'x Output Folder');
+    if (input.toLowerCase() === output.toLowerCase()) throw new Error('Choose a different output folder.');
     const startedAt = performance.now();
     let imageDurationMs = 0;
     let status = 'failed';
@@ -343,7 +405,6 @@ async function runBatch(event, transferMode) {
     let completed = 0;
     let failed = 0;
     let total = 0;
-    let tempDir;
     const notify = progress => {
         try {
             if (!event.sender.isDestroyed()) event.sender.send('upscaler:batch-progress', progress);
@@ -357,11 +418,9 @@ async function runBatch(event, transferMode) {
         try { await fs.mkdir(output); } catch (error) { if (error.code !== 'EEXIST') throw error; }
         const target = await fs.lstat(output);
         if (!target.isDirectory() || target.isSymbolicLink()) {
-            throw new Error('“4x Output Folder” must be a regular folder beside the input folder.');
+            throw new Error('The output location must be a regular folder.');
         }
         lastOutputFolder = output;
-        tempDir = await fs.mkdtemp(path.join(output, '.batch-'));
-        const tempFile = path.join(tempDir, 'image.png');
         for (const [index, file] of images.entries()) {
             job.signal.throwIfAborted();
             const imageStartedAt = performance.now();
@@ -380,9 +439,9 @@ async function runBatch(event, transferMode) {
                 const bytes = await fs.readFile(source, { signal: image });
                 if (bytes.length > MAX_INPUT) throw new Error('Image exceeds 20 MB.');
                 const extension = path.extname(file).slice(1).toLowerCase();
-                const result = await runLocalModel(bytes, extension === 'jpeg' ? 'jpg' : extension, image, MAX_OUTPUT, report);
+                const result = await runLocalModel(bytes, extension === 'jpeg' ? 'jpg' : extension, image, MAX_OUTPUT, report, scale);
                 job.signal.throwIfAborted();
-                const sourcePath = await writeBatchImage(tempFile, output, file, result.bytes);
+                const sourcePath = await writeOutput(output, outputName(file, 'png', scale + 'x'), result.bytes);
                 completed++;
                 imageDurationMs += performance.now() - imageStartedAt;
                 if (!job.signal.aborted && (transferMode === 'each' || transferMode === 'after')) {
@@ -408,7 +467,6 @@ async function runBatch(event, transferMode) {
         status = 'stopped';
         return { stopped: true, completed, failed, total, output: lastOutputFolder, failureDetails, transferred, transferIssue };
     } finally {
-        if (tempDir) await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
         if (total) {
             await recordHistory({ name: path.basename(input), mode: 'batch', completed, total, status },
                 startedAt, imageDurationMs);
@@ -433,6 +491,7 @@ ipcMain.handle('upscaler:stop', (event) => {
     return true;
 });
 ipcMain.handle('upscaler:batch-select', chooseBatchFolder);
+ipcMain.handle('upscaler:batch-output-select', chooseBatchOutput);
 ipcMain.handle('upscaler:batch-run', runBatch);
 ipcMain.handle('upscaler:batch-open', openBatchOutput);
 
