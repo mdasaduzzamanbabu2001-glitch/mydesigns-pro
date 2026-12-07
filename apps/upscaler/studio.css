@@ -198,11 +198,11 @@ button.stop-button:hover:enabled { border-color: #fb7185; background: #412433; }
 .comparison-lens {
     position: fixed;
     z-index: 2147481000;
-    width: clamp(182px, 21vw, 232px);
+    width: min(clamp(238px, 26vw, 316px), calc(100vh - 72px));
     aspect-ratio: 1;
     overflow: hidden;
     border: 2px solid #a1dcff;
-    border-radius: 50%;
+    border-radius: 9px;
     background-color: #192435;
     background-image: conic-gradient(#25354a 25%, transparent 0 50%, #25354a 0 75%, transparent 0);
     background-size: 14px 14px;
@@ -221,7 +221,7 @@ button.stop-button:hover:enabled { border-color: #fb7185; background: #412433; }
     background: #e2f4ff;
     box-shadow: 0 0 3px #0a1525;
 }
-.lens-labels { position: absolute; inset: 23px 0 auto; display: grid; grid-template-columns: 1fr 1fr; justify-items: center; }
+.lens-labels { position: absolute; inset: auto 0 10px; display: grid; grid-template-columns: 1fr 1fr; justify-items: center; }
 .lens-labels span, .lens-zoom {
     padding: 3px 7px;
     border: 1px solid #8ec6ec66;
@@ -232,4 +232,4 @@ button.stop-button:hover:enabled { border-color: #fb7185; background: #412433; }
     font-weight: 650;
     line-height: 1.1;
 }
-.lens-zoom { position: absolute; bottom: 13px; left: 50%; transform: translateX(-50%); font-variant-numeric: tabular-nums; }
+.lens-zoom { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); font-variant-numeric: tabular-nums; }

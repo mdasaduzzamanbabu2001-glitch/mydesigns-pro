@@ -132,11 +132,24 @@ function drawLens() {
     const { cursorX, cursorY, u, v, width, height } = lensPoint;
     lens.hidden = false;
     const size = lens.clientWidth;
+    const lensWidth = lens.offsetWidth;
+    const lensHeight = lens.offsetHeight;
     const gap = 16;
     const margin = 8;
-    const left = Math.max(margin, Math.min(innerWidth - size - margin, cursorX - size / 2));
-    const above = cursorY - size - gap;
-    const top = above >= 52 ? above : Math.max(margin, Math.min(innerHeight - size - margin, cursorY + gap));
+    const navBottom = byId('suite-nav')?.getBoundingClientRect().bottom || 0;
+    const topLimit = navBottom + margin;
+    const bottomLimit = innerHeight - lensHeight - margin;
+    const rightLimit = innerWidth - lensWidth - margin;
+    const above = cursorY - lensHeight - gap;
+    const below = cursorY + gap;
+    let left = cursorX - lensWidth / 2;
+    let top = above >= topLimit ? above : below;
+    if (above < topLimit && below > bottomLimit) {
+        left = cursorX + gap <= rightLimit ? cursorX + gap : cursorX - lensWidth - gap;
+        top = cursorY - lensHeight / 2;
+    }
+    left = Math.max(margin, Math.min(rightLimit, left));
+    top = Math.max(topLimit, Math.min(bottomLimit, top));
     lens.style.left = left + 'px';
     lens.style.top = top + 'px';
 
