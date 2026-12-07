@@ -357,7 +357,8 @@ async function writeOutput(directory, filename, bytes) {
                 return dest;
             } catch (error) {
                 if (error.code === 'EEXIST') continue;
-                if (!['ENOTSUP', 'EOPNOTSUPP', 'EPERM', 'EXDEV', 'ENOSYS'].includes(error.code)) throw error;
+                // Some virtual drives (including Google Drive on Windows) return EISDIR for hard links.
+                if (!['EISDIR', 'ENOTSUP', 'EOPNOTSUPP', 'EPERM', 'EXDEV', 'ENOSYS'].includes(error.code)) throw error;
                 let fallback = dest;
                 try {
                     await fs.lstat(dest);
