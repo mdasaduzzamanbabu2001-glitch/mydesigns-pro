@@ -33,6 +33,23 @@ const lensCanvas = byId('comparison-canvas');
 const lensContext = lensCanvas.getContext('2d');
 const lensZoomLabel = byId('lens-zoom');
 const compareHint = byId('compare-hint');
+const historyButton = byId('history-button');
+const historyPanel = byId('history-panel');
+const nightTheme = byId('night-theme');
+const themePreference = 'upscaler_night_mode';
+let night = true;
+try { night = localStorage.getItem(themePreference) !== 'false'; } catch (_) {}
+function applyTheme(isNight) {
+    nightTheme.checked = isNight;
+    document.body.classList.toggle('night-mode', isNight);
+    document.documentElement.dataset.theme = isNight ? 'night' : 'day';
+}
+applyTheme(night);
+nightTheme.addEventListener('change', () => {
+    applyTheme(nightTheme.checked);
+    try { localStorage.setItem(themePreference, String(nightTheme.checked)); } catch (_) {}
+});
+
 const defaultZoom = 2;
 let lensZoom = defaultZoom;
 let lensFrame = 0;
@@ -74,6 +91,7 @@ function setBusy(value) {
     mode.disabled = value;
     singleMode.disabled = value;
     batchMode.disabled = value;
+    historyButton.disabled = value;
     batchChoose.disabled = value;
     batchTransferMode.disabled = value;
     batchStart.disabled = value || !selectedBatch?.count;
@@ -291,7 +309,7 @@ form.addEventListener('submit', async event => {
             showStatus('Upscaling stopped.');
             return;
         }
-        const response = await window.api.upscale({ mode: mode.value, type: file.type, bytes });
+        const response = await window.api.upscale({ mode: mode.value, type: file.type, name: file.name, bytes });
         if (response.stopped) {
             resetOutput();
             showStatus('Upscaling stopped.');
@@ -341,6 +359,8 @@ sendPixelcut.addEventListener('click', async () => {
 
 function showBatchMode(enabled) {
     hideLens();
+    historyPanel.hidden = true;
+    historyButton.setAttribute('aria-expanded', 'false');
     form.hidden = enabled;
     byId('batch-panel').hidden = !enabled;
     singleMode.setAttribute('aria-pressed', String(!enabled));
@@ -351,6 +371,60 @@ function showBatchStatus(message, error = false) {
     batchStatus.textContent = message;
     batchStatus.toggleAttribute('data-error', error);
 }
+
+function renderHistory({ totals, recent }) {
+    const latest = recent[0];
+    const imageCount = totals.singleImages + totals.batchImages;
+    const duration = ms => (ms / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 }) + ' s';
+    const datetime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+    byId('stat-total').textContent = imageCount.toLocaleString();
+    byId('stat-single').textContent = totals.singleImages.toLocaleString();
+    byId('stat-batch-images').textContent = totals.batchImages.toLocaleString();
+    byId('stat-batches').textContent = totals.batches.toLocaleString();
+    byId('stat-average').textContent = imageCount ? duration(totals.imageDurationMs / imageCount) : '—';
+    byId('stat-duration').textContent = latest ? duration(latest.durationMs) : '—';
+    byId('stat-last').textContent = latest ? datetime.format(new Date(latest.at)) : '—';
+    byId('history-empty').textContent = recent.length ? '' : 'Your upscales will appear here.';
+    const model = { batch: 'Batch 4×', local: 'Upscayl Lite', online: 'DeepAI Online' };
+    const statusLabel = { completed: 'Completed', partial: 'Partial', failed: 'Failed', stopped: 'Stopped' };
+    byId('history-list').replaceChildren(...recent.map(entry => {
+        const item = document.createElement('li');
+        const filename = document.createElement('strong');
+        filename.textContent = entry.name;
+        const details = document.createElement('span');
+        const count = entry.mode === 'batch' ? ` · ${entry.completed}/${entry.total} saved` : '';
+        details.textContent = model[entry.mode] + count + ' · ' + duration(entry.durationMs) + ' · ' + datetime.format(new Date(entry.at));
+        const status = document.createElement('span');
+        status.className = 'history-status';
+        status.dataset.status = entry.status;
+        status.textContent = statusLabel[entry.status];
+        item.append(filename, details, status);
+        return item;
+    }));
+}
+
+function closeHistory() {
+    showBatchMode(batchMode.getAttribute('aria-pressed') === 'true');
+}
+
+historyButton.addEventListener('click', async () => {
+    if (!historyPanel.hidden) {
+        closeHistory();
+        return;
+    }
+    hideLens();
+    form.hidden = true;
+    byId('batch-panel').hidden = true;
+    historyPanel.hidden = false;
+    historyButton.setAttribute('aria-expanded', 'true');
+    byId('history-empty').textContent = 'Loading history…';
+    try {
+        renderHistory(await window.api.getHistory());
+    } catch (_) {
+        byId('history-empty').textContent = 'Could not load upscale history.';
+    }
+});
+byId('close-history').addEventListener('click', closeHistory);
 
 singleMode.addEventListener('click', () => showBatchMode(false));
 batchMode.addEventListener('click', () => showBatchMode(true));

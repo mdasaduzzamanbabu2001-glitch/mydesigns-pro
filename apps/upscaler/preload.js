@@ -4,6 +4,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('api', {
     switchSection: name => ipcRenderer.send('suite-switch', name),
+    getHistory: () => ipcRenderer.invoke('upscaler:history'),
     upscale: request => ipcRenderer.invoke('upscaler:run', request),
     stopUpscale: () => ipcRenderer.invoke('upscaler:stop'),
     onUpscaleProgress: callback => {

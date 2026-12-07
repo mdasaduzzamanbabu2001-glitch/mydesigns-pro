@@ -1,6 +1,6 @@
 'use strict';
 
-const { BrowserWindow, dialog, ipcMain, session, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, session, shell } = require('electron');
 const fs = require('node:fs/promises');
 const { COPYFILE_EXCL } = require('node:fs').constants;
 const path = require('node:path');
@@ -31,6 +31,46 @@ function assertStudio(event) {
     if (!win || win.isDestroyed() || event.sender !== win.webContents ||
         event.senderFrame !== win.webContents.mainFrame) {
         throw new Error('This action is available in Upscaler Studio.');
+    }
+}
+
+const HISTORY_LIMIT = 40;
+const historyPath = () => path.join(app.getPath('userData'), 'upscaler-history.json');
+
+async function readHistory() {
+    try {
+        return JSON.parse(await fs.readFile(historyPath(), 'utf8'));
+    } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+        return {
+            totals: { singleImages: 0, batchImages: 0, batches: 0, imageDurationMs: 0 },
+            recent: []
+        };
+    }
+}
+
+async function recordHistory(run, startedAt, imageDurationMs) {
+    try {
+        const state = await readHistory();
+        if (run.mode === 'batch') {
+            state.totals.batches++;
+            state.totals.batchImages += run.completed;
+        } else {
+            state.totals.singleImages += run.completed;
+        }
+        state.totals.imageDurationMs += imageDurationMs;
+        state.recent.unshift({
+            ...run,
+            at: new Date().toISOString(),
+            durationMs: Math.round(performance.now() - startedAt)
+        });
+        state.recent.length = Math.min(state.recent.length, HISTORY_LIMIT);
+        const target = historyPath();
+        const temporary = target + '.tmp';
+        await fs.writeFile(temporary, JSON.stringify(state), { mode: 0o600 });
+        await fs.rename(temporary, target);
+    } catch (error) {
+        console.warn('Could not save Upscaler history:', error.message);
     }
 }
 
@@ -150,6 +190,12 @@ async function upscale(event, request) {
         throw new Error('Choose a PNG, JPG or WebP image up to 20 MB.');
     }
 
+    const startedAt = performance.now();
+    const history = {
+        mode: localMode ? 'local' : 'online',
+        name: typeof request.name === 'string' ? path.basename(request.name).slice(0, 180) : 'Image',
+        completed: 0, total: 1, status: 'failed'
+    };
     processing = true;
     result = null;
     const contents = event.sender;
@@ -168,9 +214,14 @@ async function upscale(event, request) {
             : await runWebsiteJob(request, extension, job, report);
         job.signal.throwIfAborted();
         result = { bytes, extension: outputExtension, type };
+        history.completed = 1;
+        history.status = 'completed';
         return { bytes, type };
     } catch (error) {
-        if (job.signal.reason === USER_STOP) return { stopped: true };
+        if (job.signal.reason === USER_STOP) {
+            history.status = 'stopped';
+            return { stopped: true };
+        }
         if (job.signal.aborted) throw new Error(localMode
             ? 'Local 4× timed out. Try a smaller image.'
             : 'DeepAI did not finish in time. Try again later.');
@@ -178,6 +229,7 @@ async function upscale(event, request) {
         throw error;
     } finally {
         clearTimeout(timeout);
+        await recordHistory(history, startedAt, history.completed ? performance.now() - startedAt : 0);
         controller = null;
         processing = false;
     }
@@ -269,6 +321,9 @@ async function runBatch(event, transferMode) {
     if (!batchFolder) throw new Error('Choose an image folder first.');
 
     const { input, output } = batchFolder;
+    const startedAt = performance.now();
+    let imageDurationMs = 0;
+    let status = 'failed';
     processing = true;
     const job = new AbortController();
     controller = job;
@@ -309,6 +364,7 @@ async function runBatch(event, transferMode) {
         const tempFile = path.join(tempDir, 'image.png');
         for (const [index, file] of images.entries()) {
             job.signal.throwIfAborted();
+            const imageStartedAt = performance.now();
             let percent = 0;
             const report = (stage, tilePercent = percent) => {
                 percent = tilePercent;
@@ -328,6 +384,7 @@ async function runBatch(event, transferMode) {
                 job.signal.throwIfAborted();
                 const sourcePath = await writeBatchImage(tempFile, output, file, result.bytes);
                 completed++;
+                imageDurationMs += performance.now() - imageStartedAt;
                 if (!job.signal.aborted && (transferMode === 'each' || transferMode === 'after')) {
                     const item = { sourcePath, name: path.basename(sourcePath), type: 'image/png' };
                     if (transferMode === 'each') send([item]);
@@ -344,12 +401,18 @@ async function runBatch(event, transferMode) {
         }
         job.signal.throwIfAborted();
         if (pendingTransfer.length) send(pendingTransfer);
+        status = failed ? (completed ? 'partial' : 'failed') : 'completed';
         return { completed, failed, total, output, failureDetails, transferred, transferIssue };
     } catch (error) {
         if (job.signal.reason !== USER_STOP) throw error;
+        status = 'stopped';
         return { stopped: true, completed, failed, total, output: lastOutputFolder, failureDetails, transferred, transferIssue };
     } finally {
         if (tempDir) await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+        if (total) {
+            await recordHistory({ name: path.basename(input), mode: 'batch', completed, total, status },
+                startedAt, imageDurationMs);
+        }
         controller = null;
         processing = false;
     }
@@ -373,6 +436,10 @@ ipcMain.handle('upscaler:batch-select', chooseBatchFolder);
 ipcMain.handle('upscaler:batch-run', runBatch);
 ipcMain.handle('upscaler:batch-open', openBatchOutput);
 
+ipcMain.handle('upscaler:history', (event) => {
+    assertStudio(event);
+    return readHistory();
+});
 ipcMain.handle('upscaler:run', upscale);
 ipcMain.handle('upscaler:save', saveResult);
 ipcMain.handle('upscaler:send-to-pixelcut', sendSingleToPixelcut);

@@ -17,9 +17,21 @@
                     <p>Enhance your images before saving or sending them to Pixelcut.</p>
                 </div>
             </div>
-            <div class="studio-modes" role="group" aria-label="Processing mode">
-                <button id="single-mode" type="button" aria-pressed="true">Single Image</button>
-                <button id="batch-mode" type="button" aria-pressed="false">Batch 4×</button>
+            <div class="studio-toolbar">
+                <label class="theme-pill" for="night-theme">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                    <span>Night</span>
+                    <input id="night-theme" type="checkbox" role="switch" aria-label="Night mode" checked>
+                    <span class="theme-track" aria-hidden="true"></span>
+                </label>
+                <button id="history-button" type="button" aria-controls="history-panel" aria-expanded="false">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                    History &amp; Stats
+                </button>
+                <div class="studio-modes" role="group" aria-label="Processing mode">
+                    <button id="single-mode" type="button" aria-pressed="true">Single Image</button>
+                    <button id="batch-mode" type="button" aria-pressed="false">Batch 4×</button>
+                </div>
             </div>
         </header>
 
@@ -112,6 +124,21 @@
             </div>
             <p id="batch-status" class="batch-status" role="status" aria-live="polite"></p>
             <ul id="batch-errors" class="batch-errors" hidden></ul>
+        </section>
+        <section id="history-panel" class="history-panel" aria-labelledby="history-title" hidden>
+            <header class="history-heading"><h2 id="history-title">History &amp; Stats</h2><button id="close-history" type="button">Back to Upscaler</button></header>
+            <dl class="stats-grid">
+                <div><dt>Total images upscaled</dt><dd id="stat-total">—</dd></div>
+                <div><dt>Single images</dt><dd id="stat-single">—</dd></div>
+                <div><dt>Batch images</dt><dd id="stat-batch-images">—</dd></div>
+                <div><dt>Batch runs</dt><dd id="stat-batches">—</dd></div>
+                <div><dt>Average time per image</dt><dd id="stat-average">—</dd></div>
+                <div><dt>Last run duration</dt><dd id="stat-duration">—</dd></div>
+                <div class="stat-last-used"><dt>Last used</dt><dd id="stat-last">—</dd></div>
+            </dl>
+            <h3>Recent activity</h3>
+            <p id="history-empty" role="status"></p>
+            <ul id="history-list" class="history-list"></ul>
         </section>
     </main>
     <div id="comparison-lens" class="comparison-lens" aria-hidden="true" hidden>
