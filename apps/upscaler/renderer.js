@@ -11,7 +11,8 @@ const zone = byId('drop-zone');
 const original = byId('original-preview');
 const output = byId('result-preview');
 const status = byId('status');
-const mode = byId('mode');
+const singleReset = byId('single-reset');
+const batchReset = byId('batch-reset');
 const singleScale = byId('single-scale');
 const batchScale = byId('batch-scale');
 const pasteImage = document.querySelector('[data-paste-image]');
@@ -85,7 +86,8 @@ function setBusy(value) {
     batchScale.disabled = value;
     chooseBatchOutput.disabled = value || !selectedBatch;
     resetBatchOutput.disabled = value;
-    mode.disabled = value;
+    singleReset.disabled = value || !file;
+    batchReset.disabled = value || !selectedBatch;
     singleMode.disabled = value;
     batchMode.disabled = value;
     historyButton.disabled = value;
@@ -257,6 +259,7 @@ original.addEventListener('error', () => {
     file = undefined;
     resetOutput();
     run.disabled = true;
+    singleReset.disabled = true;
     showStatus('This image could not be opened.', true);
 });
 
@@ -289,13 +292,6 @@ window.addEventListener('suite-image-paste', ({ detail }) => {
     selectFile(detail.files[0]);
 });
 
-mode.addEventListener('change', () => {
-    byId('single-scale-field').hidden = mode.value !== 'local';
-    byId('mode-note').textContent = mode.value === 'local'
-        ? 'Processes on this computer using compatible graphics hardware.'
-        : 'Sends your image to the DeepAI website. Guest usage limits apply.';
-});
-
 form.addEventListener('submit', async event => {
     event.preventDefault();
     if (busy || !file) return;
@@ -306,7 +302,7 @@ form.addEventListener('submit', async event => {
     runningUpscale = true;
     showProgress('Preparing image');
     setBusy(true);
-    showStatus(mode.value === 'local' ? 'Processing locally with Upscayl Lite…' : 'Processing on the DeepAI website…');
+    showStatus('Processing locally with Upscayl Lite…');
     try {
         const bytes = new Uint8Array(await file.arrayBuffer());
         if (stopRequested) {
@@ -319,7 +315,7 @@ form.addEventListener('submit', async event => {
             try { sourcePath = window.api.getFilePath(file); } catch (_) {}
         }
         const response = await window.api.upscale({
-            mode: mode.value, type: file.type, name: file.name, bytes,
+            type: file.type, name: file.name, bytes,
             sourcePath, scale: Number(singleScale.value)
         });
         if (response.stopped) {
@@ -398,7 +394,7 @@ function renderHistory({ totals, recent }) {
     byId('stat-duration').textContent = latest ? duration(latest.durationMs) : '—';
     byId('stat-last').textContent = latest ? datetime.format(new Date(latest.at)) : '—';
     byId('history-empty').textContent = recent.length ? '' : 'Your upscales will appear here.';
-    const model = { batch: 'Batch · Upscayl Lite', local: 'Upscayl Lite', online: 'DeepAI Online' };
+    const model = { batch: 'Batch · Upscayl Lite', local: 'Upscayl Lite', online: 'Online (legacy)' };
     const statusLabel = { completed: 'Completed', partial: 'Partial', failed: 'Failed', stopped: 'Stopped' };
     byId('history-list').replaceChildren(...recent.map(entry => {
         const item = document.createElement('li');
@@ -470,7 +466,68 @@ function showBatchDestination() {
     resetBatchOutput.hidden = !customBatchOutput;
 }
 
-batchScale.addEventListener('change', showBatchDestination);
+function updateScale(control) {
+    const value = Number(control.value);
+    control.style.setProperty('--scale-fill', ((value - 1) / 3 * 100) + '%');
+    control.parentElement.querySelector('output').textContent = value + '×';
+    control.setAttribute('aria-valuetext', value + '×' + (value === 3 ? ', recommended' : ''));
+}
+
+for (const control of [singleScale, batchScale]) {
+    control.addEventListener('input', () => updateScale(control));
+    updateScale(control);
+}
+
+singleReset.addEventListener('click', async () => {
+    if (busy || !file) return;
+    setBusy(true);
+    try {
+        if (!await window.api.resetUpscaler('single')) return;
+        file = undefined;
+        picker.value = '';
+        singleScale.value = '3';
+        updateScale(singleScale);
+        clearPreview(original, 'original-size');
+        byId('choose-prompt').hidden = false;
+        byId('file-name').textContent = 'No image selected';
+        byId('file-name').title = '';
+        resetOutput();
+        showStatus('');
+    } catch (error) {
+        showStatus(error.message, true);
+    } finally {
+        setBusy(false);
+        if (!file) pick.focus();
+    }
+});
+
+batchReset.addEventListener('click', async () => {
+    if (busy || !selectedBatch) return;
+    setBusy(true);
+    try {
+        if (!await window.api.resetUpscaler('batch')) return;
+        selectedBatch = null;
+        customBatchOutput = null;
+        batchOutputReady = false;
+        batchScale.value = '3';
+        updateScale(batchScale);
+        batchTransferMode.value = 'none';
+        byId('batch-input').textContent = 'No folder selected';
+        showBatchDestination();
+        batchBar.value = 0;
+        batchProgress.hidden = true;
+        batchErrors.replaceChildren();
+        batchErrors.hidden = true;
+        showBatchStatus('');
+    } catch (error) {
+        showBatchStatus(error.message, true);
+    } finally {
+        setBusy(false);
+        if (!selectedBatch) batchChoose.focus();
+    }
+});
+
+batchScale.addEventListener('input', showBatchDestination);
 resetBatchOutput.addEventListener('click', () => {
     customBatchOutput = null;
     showBatchDestination();

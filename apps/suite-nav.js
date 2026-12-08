@@ -346,7 +346,7 @@
       iconAnimations.get(icon)?.cancel();
       iconAnimations.set(icon, icon.animate([
         { transform: 'none' }, { transform: motion, offset: .44 }, { transform: 'none' }
-      ], { duration: 500, easing: 'ease-in-out' }));
+      ], { duration: 1000, easing: 'ease-in-out' }));
     });
   });
 

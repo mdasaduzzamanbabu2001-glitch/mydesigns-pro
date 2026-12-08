@@ -1,15 +1,12 @@
 'use strict';
 
-const { app, BrowserWindow, dialog, ipcMain, session, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
 const fs = require('node:fs/promises');
 const { randomUUID } = require('node:crypto');
 const path = require('node:path');
 const os = require('node:os');
 const { runLocalModel } = require('./local-model');
 
-const MODEL_URL = 'https://deepai.org/machine-learning-model/torch-srgan';
-const WEB_PARTITION = 'persist:upscaler-deepai';
-const JOB_TIMEOUT = 120_000;
 const USER_STOP = Symbol('user stopped upscaling');
 const MAX_INPUT = 20 * 1024 * 1024;
 const MAX_OUTPUT = 80 * 1024 * 1024;
@@ -25,7 +22,7 @@ let controller = null;
 let batchFolder = null;
 let lastOutputFolder = null;
 let sendToPixelcut = null;
-const scaleFactor = value => [1, 2, 3, 4].includes(value) ? value : 4;
+const scaleFactor = value => [1, 2, 3, 4].includes(value) ? value : 3;
 const BATCH_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp']);
 
 function assertStudio(event) {
@@ -75,116 +72,9 @@ async function recordHistory(run, startedAt, imageDurationMs) {
     }
 }
 
-async function readOutput(response) {
-    const chunks = [];
-    let length = 0;
-    for await (const chunk of response.body) {
-        length += chunk.byteLength;
-        if (length > MAX_OUTPUT) throw new Error('The result exceeds the 80 MB download limit.');
-        chunks.push(chunk);
-    }
-    if (!length) throw new Error('DeepAI returned an empty image.');
-    return Buffer.concat(chunks, length);
-}
-
-function putImageOnPage(base64, type, extension) {
-    const picker = document.querySelector('#imgfile-input-image');
-    const submit = document.querySelector('#modelSubmitButton');
-    if (!picker || !submit) return false;
-    const bytes = Uint8Array.from(atob(base64), char => char.charCodeAt(0));
-    const files = new DataTransfer();
-    files.items.add(new File([bytes], 'image.' + extension, { type }));
-    picker.files = files.files;
-    picker.dispatchEvent(new Event('change', { bubbles: true }));
-    return true;
-}
-
-function readPageResult() {
-    const dialogs = [...document.querySelectorAll('dialog[open]')];
-    if (dialogs.some(dialog => dialog.id === 'out-of-credits-modal')) return { blocked: 'credits' };
-    if (dialogs.some(dialog => /log in|sign up|sign in/i.test(dialog.innerText))) return { blocked: 'login' };
-    if (dialogs.some(dialog => /captcha|verify (that )?you/i.test(dialog.innerText))) return { blocked: 'verification' };
-    const output = document.querySelector('.try-it-result-area img[src*="/job-view-file/"]');
-    return output?.currentSrc ? { url: output.currentSrc } : {};
-}
-
-async function runWebsiteJob(request, extension, job, report) {
-    const partition = session.fromPartition(WEB_PARTITION);
-    partition.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
-
-    const worker = new BrowserWindow({
-        show: false,
-        skipTaskbar: true,
-        webPreferences: {
-            partition: WEB_PARTITION,
-            sandbox: true,
-            contextIsolation: true,
-            nodeIntegration: false,
-            backgroundThrottling: false
-        }
-    });
-    const destroy = () => { if (!worker.isDestroyed()) worker.destroy(); };
-    job.signal.addEventListener('abort', destroy, { once: true });
-    worker.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    worker.webContents.on('will-navigate', event => event.preventDefault());
-    worker.webContents.on('will-redirect', (event, url) => {
-        const destination = new URL(url);
-        if (destination.origin !== 'https://deepai.org' || destination.pathname !== new URL(MODEL_URL).pathname) {
-            event.preventDefault();
-        }
-    });
-    const script = (source, gesture = false) => worker.webContents.executeJavaScript(source, gesture);
-    const wait = () => new Promise(resolve => setTimeout(resolve, 450));
-    try {
-        report('Connecting to DeepAI');
-        await worker.loadURL(MODEL_URL);
-        if (worker.webContents.getURL() !== MODEL_URL) throw new Error('The DeepAI model page moved.');
-        const base64 = Buffer.from(request.bytes).toString('base64');
-        const args = [base64, request.type, extension].map(value => JSON.stringify(value)).join(',');
-        if (!await script(`(${putImageOnPage})(${args})`)) {
-            throw new Error('The DeepAI upload controls are unavailable.');
-        }
-        let submitted = false;
-        while (!job.signal.aborted) {
-            const state = await script(`(${readPageResult})()`);
-            if (state.blocked === 'login') throw new Error('DeepAI is asking for sign-in. Guest access may be unavailable or used up.');
-            if (state.blocked === 'credits') throw new Error('DeepAI is asking for credits for this request.');
-            if (state.blocked === 'verification') throw new Error('DeepAI is asking for browser verification.');
-            if (state.url) {
-                const output = new URL(state.url);
-                if (output.protocol !== 'https:' || output.hostname !== 'api.deepai.org' ||
-                    output.username || output.password || output.port || !output.pathname.startsWith('/job-view-file/')) {
-                    throw new Error('DeepAI returned an unexpected download address.');
-                }
-                report('Downloading upscaled image');
-                const image = await partition.fetch(output, { signal: job.signal, redirect: 'error' });
-                const type = (image.headers.get('content-type') || '').split(';')[0].toLowerCase();
-                const outputExtension = IMAGE_EXTENSIONS.get(type);
-                if (!image.ok || !outputExtension) throw new Error('The upscaled image could not be downloaded.');
-                return { bytes: await readOutput(image), type, extension: outputExtension };
-            }
-            if (!submitted) {
-                submitted = await script(`(() => {
-                    const button = document.querySelector('#modelSubmitButton');
-                    if (!button || button.disabled) return false;
-                    button.click();
-                    return true;
-                })()`, true);
-                if (submitted) report('DeepAI is processing the image');
-            }
-            await wait();
-        }
-        throw new Error('The DeepAI website request ended.');
-    } finally {
-        job.signal.removeEventListener('abort', destroy);
-        destroy();
-    }
-}
-
 async function upscale(event, request) {
     assertStudio(event);
     if (processing || saving) throw new Error('Wait for the current action to finish.');
-    const localMode = request?.mode === 'local';
     const scale = scaleFactor(request?.scale);
     const extension = IMAGE_EXTENSIONS.get(request?.type);
     if (!extension || !(request.bytes instanceof Uint8Array) ||
@@ -194,7 +84,7 @@ async function upscale(event, request) {
 
     const startedAt = performance.now();
     const history = {
-        mode: localMode ? 'local' : 'online',
+        mode: 'local',
         name: typeof request.name === 'string' ? path.basename(request.name).slice(0, 180) : 'Image',
         completed: 0, total: 1, status: 'failed'
     };
@@ -208,14 +98,13 @@ async function upscale(event, request) {
     };
     const job = new AbortController();
     controller = job;
-    const timeout = setTimeout(() => job.abort(), localMode ? 10 * 60_000 : JOB_TIMEOUT);
+    const timeout = setTimeout(() => job.abort(), 10 * 60_000);
     try {
-        if (localMode) report('Preparing local engine');
-        const { bytes, type, extension: outputExtension } = localMode
-            ? await runLocalModel(request.bytes, extension, job.signal, MAX_OUTPUT, report, scale)
-            : await runWebsiteJob(request, extension, job, report);
+        report('Preparing local engine');
+        const { bytes, type, extension: outputExtension } =
+            await runLocalModel(request.bytes, extension, job.signal, MAX_OUTPUT, report, scale);
         job.signal.throwIfAborted();
-        const name = outputName(request.name, outputExtension, localMode ? scale + 'x' : 'upscaled');
+        const name = outputName(request.name, outputExtension, scale + 'x');
         result = { bytes, extension: outputExtension, type, name };
         history.completed = 1;
         history.status = 'completed';
@@ -234,10 +123,7 @@ async function upscale(event, request) {
             history.status = 'stopped';
             return { stopped: true };
         }
-        if (job.signal.aborted) throw new Error(localMode
-            ? 'Local 4× timed out. Try a smaller image.'
-            : 'DeepAI did not finish in time. Try again later.');
-        if (!localMode && error instanceof TypeError) throw new Error('Could not connect to the DeepAI website. Try again.');
+        if (job.signal.aborted) throw new Error('Upscaling timed out. Try a smaller image.');
         throw error;
     } finally {
         clearTimeout(timeout);
@@ -489,6 +375,16 @@ ipcMain.handle('upscaler:stop', (event) => {
     assertStudio(event);
     if (!controller || controller.signal.aborted) return false;
     controller.abort(USER_STOP);
+    return true;
+});
+ipcMain.handle('upscaler:reset', (event, mode) => {
+    assertStudio(event);
+    if (processing || saving) return false;
+    if (mode === 'single') result = null;
+    else if (mode === 'batch') {
+        batchFolder = null;
+        lastOutputFolder = null;
+    } else return false;
     return true;
 });
 ipcMain.handle('upscaler:batch-select', chooseBatchFolder);

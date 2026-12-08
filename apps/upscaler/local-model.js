@@ -58,7 +58,7 @@ function validatePNG(image) {
 async function runLocalModel(bytes, extension, signal, maxOutput, report = () => {}, scale = 4) {
     const runtime = runtimes[process.platform];
     if (!runtime?.arch.includes(process.arch)) {
-        throw new Error('Local 4× is unavailable on this system. Choose DeepAI Online instead.');
+        throw new Error('Upscayl Lite is unavailable on this system.');
     }
     const packedEngine = path.join(__dirname, 'engine', runtime.file);
     try {
@@ -68,7 +68,7 @@ async function runLocalModel(bytes, extension, signal, maxOutput, report = () =>
             fs.access(path.join(models, 'upscayl-lite-4x.bin'))
         ]);
     } catch (_) {
-        throw new Error('Local 4× model files are missing. Update the app or use DeepAI Online.');
+        throw new Error('Upscayl Lite model files are missing. Update the app.');
     }
     const jobDir = await fs.mkdtemp(path.join(os.tmpdir(), 'suite-upscale-'));
     try {
@@ -114,9 +114,9 @@ async function runLocalModel(bytes, extension, signal, maxOutput, report = () =>
             if (signal.aborted) throw error;
             const details = String(error.stderr || '') + ' ' + error.message;
             if (/gpu unavailable|no\s+(?:compatible\s+|vulkan\s+)*gpu|invalid gpu|vk_error_incompatible_driver/i.test(details)) {
-                throw new Error('Local 4× needs a supported graphics driver. Update your GPU driver or choose DeepAI Online.');
+                throw new Error('Upscayl Lite needs a supported graphics driver. Update your GPU driver.');
             }
-            throw new Error('The local engine could not process this image. Try a smaller image or choose DeepAI Online.');
+            throw new Error('The local engine could not process this image. Try a smaller image.');
         }
 
         report('Preparing preview');

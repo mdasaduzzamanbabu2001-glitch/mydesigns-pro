@@ -31,15 +31,13 @@
 
         <form id="upscale-form">
             <div class="controls">
-                <div class="mode-field">
-                    <label for="mode">Upscale model</label>
-                    <select id="mode">
-                        <option value="local">Upscayl Lite 4× · Local</option>
-                        <option value="online">DeepAI Super Resolution · Online</option>
-                    </select>
+                <div class="local-model"><strong>Upscayl Lite</strong><span>Local processing</span></div>
+                <div class="scale-control">
+                    <div class="scale-heading"><label for="single-scale">Output scale</label><output for="single-scale">3×</output></div>
+                    <input id="single-scale" type="range" min="1" max="4" step="1" value="3" aria-describedby="single-scale-tip" aria-valuetext="3×, recommended">
+                    <div class="scale-ticks" aria-hidden="true"><span>1×</span><span>2×</span><span>3×</span><span>4×</span></div>
+                    <small id="single-scale-tip">3× recommended</small>
                 </div>
-                <div class="mode-field" id="single-scale-field"><label for="single-scale">Output scale</label><select id="single-scale"><option value="1">1×</option><option value="2">2×</option><option value="3">3×</option><option value="4" selected>4× (Recommended)</option></select></div>
-                <p class="notice" id="mode-note">Processes on this computer using compatible graphics hardware.</p>
             </div>
 
             <div class="preview-grid">
@@ -57,7 +55,7 @@
                         </div>
                         <input id="image-file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
                     </div>
-                    <div class="panel-footer"><span id="file-name" title="">No image selected</span></div>
+                    <div class="panel-footer"><span id="file-name" title="">No image selected</span><button id="single-reset" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg> Reset Image</button></div>
                 </section>
 
                 <section class="preview-panel" aria-labelledby="result-title">
@@ -98,14 +96,20 @@
             </div>
             <dl class="batch-paths">
                 <dt>Input folder</dt><dd id="batch-input">No folder selected</dd>
-                <dt>Output folder</dt><dd id="batch-output">4x Output Folder, beside the input folder</dd>
+                <dt>Output folder</dt><dd id="batch-output">3x Output Folder, beside the input folder</dd>
             </dl>
             <div class="batch-actions">
+                <button id="batch-reset" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg> Reset Batch</button>
                 <button id="batch-output-choose" type="button" disabled>Choose Output Folder</button>
                 <button id="batch-output-default" type="button" hidden>Use Default Folder</button>
             </div>
             <div class="batch-options">
-            <div class="mode-field" id="batch-scale-field"><label for="batch-scale">Output scale</label><select id="batch-scale"><option value="1">1×</option><option value="2">2×</option><option value="3">3×</option><option value="4" selected>4× (Recommended)</option></select></div>
+            <div class="scale-control">
+                    <div class="scale-heading"><label for="batch-scale">Output scale</label><output for="batch-scale">3×</output></div>
+                    <input id="batch-scale" type="range" min="1" max="4" step="1" value="3" aria-describedby="batch-scale-tip" aria-valuetext="3×, recommended">
+                    <div class="scale-ticks" aria-hidden="true"><span>1×</span><span>2×</span><span>3×</span><span>4×</span></div>
+                    <small id="batch-scale-tip">3× recommended</small>
+                </div>
             <div class="mode-field">
                 <label for="batch-transfer-mode">Send output to Pixelcut</label>
                 <select id="batch-transfer-mode">

@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('api', {
     onUpdateStatus: callback => ipcRenderer.on('update-status', (_event, status) => callback(status)),
     getHistory: () => ipcRenderer.invoke('upscaler:history'),
     upscale: request => ipcRenderer.invoke('upscaler:run', request),
+    resetUpscaler: mode => ipcRenderer.invoke('upscaler:reset', mode),
     stopUpscale: () => ipcRenderer.invoke('upscaler:stop'),
     onUpscaleProgress: callback => {
         ipcRenderer.on('upscaler:progress', (_event, progress) => callback(progress));
