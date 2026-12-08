@@ -2,7 +2,7 @@
 
 const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
 const fs = require('node:fs/promises');
-const { randomUUID } = require('node:crypto');
+const { constants } = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { runLocalModel } = require('./local-model');
@@ -228,36 +228,36 @@ function outputName(name, extension, suffix, sequence = '') {
 }
 
 async function writeOutput(directory, filename, bytes) {
-    // Write to a separate inode before publishing a completed image.
-    const temp = path.join(directory, '.upscale-' + randomUUID() + '.tmp');
+    const scratch = await fs.mkdtemp(path.join(os.tmpdir(), 'suite-output-'));
+    const temp = path.join(scratch, 'image');
     const extension = path.extname(filename);
     const stem = filename.slice(0, -extension.length);
     const split = stem.lastIndexOf('-');
     const variant = sequence => stem.slice(0, split) + sequence + stem.slice(split) + extension;
+    let publish = fs.link;
     try {
         await fs.writeFile(temp, bytes, { mode: 0o600, flag: 'wx' });
         for (let number = 1; ; number++) {
             const dest = path.join(directory, number === 1 ? filename : variant('-' + number));
             try {
-                await fs.link(temp, dest);
-                return dest;
+                await publish(temp, dest);
             } catch (error) {
                 if (error.code === 'EEXIST') continue;
-                // Some virtual drives (including Google Drive on Windows) return EISDIR for hard links.
-                if (!['EISDIR', 'ENOTSUP', 'EOPNOTSUPP', 'EPERM', 'EXDEV', 'ENOSYS'].includes(error.code)) throw error;
-                let fallback = dest;
+                if (publish !== fs.link ||
+                    !['EISDIR', 'ENOTSUP', 'EOPNOTSUPP', 'EPERM', 'EXDEV', 'ENOSYS'].includes(error.code)) throw error;
+                // Cross-volume and virtual drives can require an exclusive copy.
+                publish = (source, target) => fs.copyFile(source, target, constants.COPYFILE_EXCL);
                 try {
-                    await fs.lstat(dest);
-                    fallback = path.join(directory, variant('-' + randomUUID().slice(0, 8)));
-                } catch (statError) {
-                    if (statError.code !== 'ENOENT') throw statError;
+                    await publish(temp, dest);
+                } catch (copyError) {
+                    if (copyError.code === 'EEXIST') continue;
+                    throw copyError;
                 }
-                await fs.rename(temp, fallback);
-                return fallback;
             }
+            return dest;
         }
     } finally {
-        await fs.rm(temp, { force: true }).catch(() => {});
+        await fs.rm(scratch, { recursive: true, force: true }).catch(() => {});
     }
 }
 
