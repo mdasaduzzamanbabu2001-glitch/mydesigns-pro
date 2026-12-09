@@ -64,13 +64,13 @@
                         <img id="result-preview" alt="Upscaled image preview" hidden>
                         <div id="upscale-progress" class="progress-panel" hidden>
                             <div class="flow-preview" aria-hidden="true"></div>
-                            <div class="progress-card">
-                                <div class="progress-heading">
-                                    <label id="progress-label" for="progress-bar">Preparing image</label>
-                                    <span id="progress-percent" class="progress-percent" aria-hidden="true" hidden></span>
-                                </div>
-                                <div class="progress-track"><progress id="progress-bar" max="100"></progress></div>
+                            <label id="progress-label" for="progress-bar">Preparing image</label>
+                            <div class="progress-corner">
                                 <button class="stop-button" id="stop-single" type="button" hidden>Stop</button>
+                                <div class="progress-card">
+                                    <span id="progress-percent" class="progress-percent" aria-hidden="true" hidden></span>
+                                    <div class="progress-track"><progress id="progress-bar" max="100"></progress></div>
+                                </div>
                             </div>
                         </div>
                         <div id="run-action" class="preview-action">

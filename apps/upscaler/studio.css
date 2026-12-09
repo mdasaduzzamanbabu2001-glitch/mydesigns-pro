@@ -168,14 +168,7 @@ button.stop-button:hover:enabled { border-color: #fb7185; background: #412433; }
 }
 .image-area.has-image .preview-action button { box-shadow: 0 3px 12px #0009; }
 .result-area { position: relative; }
-.progress-panel {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    align-items: end;
-    justify-items: center;
-    padding: clamp(10px, 3vw, 24px);
-}
+.progress-panel { position: absolute; inset: 0; }
 .progress-panel .flow-preview {
     position: absolute;
     inset: 0;
@@ -184,32 +177,47 @@ button.stop-button:hover:enabled { border-color: #fb7185; background: #412433; }
     border: 0;
     border-radius: 0;
 }
-.progress-card {
-    position: relative;
-    box-sizing: border-box;
-    width: min(100%, 390px);
-    display: grid;
-    gap: 11px;
-    padding: 14px;
-    border: 1px solid #91b2d04f;
-    border-radius: 13px;
-    background: #111b29f5;
-    box-shadow: 0 8px 24px #050b1750;
-}
-.progress-card .stop-button { justify-self: end; }
-.progress-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.progress-percent {
-    padding: 3px 8px;
+.progress-panel > label {
+    position: absolute;
+    top: 16px;
+    left: 18px;
+    right: 18px;
+    width: fit-content;
+    padding: 5px 8px;
     border-radius: 6px;
-    background: #20354c;
-    color: #c9e9ff;
+    background: #0b121edb;
+}
+.progress-panel label, .batch-progress label { color: #dce9f6; font-size: 13px; font-weight: 600; }
+.progress-corner {
+    position: absolute;
+    right: 14px;
+    bottom: 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.progress-card {
+    box-sizing: border-box;
+    display: grid;
+    gap: 4px;
+    min-width: 72px;
+    padding: 7px 10px;
+    border: 1px solid #293649;
+    border-radius: 20px;
+    background: #151e2a;
+    box-shadow: 0 4px 14px #050b1740;
+}
+.progress-card .progress-track { height: 3px; }
+.progress-percent {
+    color: #75c4ff;
     font-size: 12px;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
+    text-align: center;
 }
-[data-theme="day"] .progress-card { background: #f7fbfff7; border-color: #a8bfd8; }
-[data-theme="day"] .progress-percent { background: #deefff; color: #174970; }
-.progress-panel label, .batch-progress label { color: #dce9f6; font-size: 13px; font-weight: 600; }
+[data-theme="day"] .progress-panel > label { background: #f4f9fff2; }
+[data-theme="day"] .progress-card { background: #f4f9ff; border-color: #b9cce0; }
+[data-theme="day"] .progress-percent { color: #1e5c9e; }
 .progress-track {
     position: relative;
     overflow: hidden;
@@ -425,56 +433,54 @@ button.stop-button:hover:enabled { border-color: #fb7185; background: #412433; }
 .scale-control small { display: block; margin-top: 5px; color: var(--blue); }
 
 .flow-preview {
-    --flow-base: #101520;
-    --flow-edge: #303f55;
-    --flow-dot: #101520b8;
+    --flow-base: #080d15;
+    --flow-edge: #263b53;
+    --flow-dim: #20344fb0;
+    --flow-crest: #48aeff;
+    --flow-tail: #2772ca93;
+    --flow-grid: 16px;
+    --flow-dot: 2.3px;
     position: relative;
     isolation: isolate;
     overflow: hidden;
-    width: clamp(66px, min(17vh, 32vw), 164px);
+    width: 46px;
     aspect-ratio: 1;
     border: 1px solid var(--flow-edge);
     border-radius: 18%;
     background: var(--flow-base);
-    box-shadow: inset 0 0 16px #09101b55;
 }
-
 .flow-preview::before, .flow-preview::after {
     position: absolute;
+    inset: 0;
     content: "";
     pointer-events: none;
+    mask: radial-gradient(circle, #000 var(--flow-dot), transparent calc(var(--flow-dot) + .55px))
+        center / var(--flow-grid) var(--flow-grid);
 }
-
-.flow-preview::before {
-    inset: -55%;
-    background:
-        radial-gradient(ellipse at 66% 41%, #d5e6eb 0%, #91b7ce 11%, #787bc48c 21%, transparent 35%),
-        radial-gradient(ellipse at 34% 58%, #c4dce5 0%, #739cbf 12%, #5674a16f 23%, transparent 37%);
-    opacity: .82;
-    animation: upscale-flow 5.6s linear infinite;
-}
-
+.flow-preview::before { background: var(--flow-dim); }
 .flow-preview::after {
-    inset: 0;
-    background: radial-gradient(circle, var(--flow-dot) 38%, transparent 69%) 0 0 / 4px 4px;
+    background:
+        radial-gradient(ellipse 34% 52%, var(--flow-crest) 3%, var(--flow-tail) 50%, transparent 100%) 5% 15% / 75% 78% no-repeat,
+        radial-gradient(ellipse 29% 49%, var(--flow-crest) 2%, var(--flow-tail) 45%, transparent 100%) 100% 100% / 74% 76% no-repeat;
+    animation: upscale-flow 7s ease-in-out infinite;
 }
-
 @keyframes upscale-flow {
-    from { transform: rotate(0deg) translateX(16%); }
-    to { transform: rotate(360deg) translateX(16%); }
+    0%, 100% { background-position: -180% -280%, 170% 190%; }
+    50% { background-position: 260% 340%, -140% -160%; }
 }
-
 [data-theme="day"] .flow-preview {
-    --flow-base: #e6edf6;
-    --flow-edge: #adc7df;
-    --flow-dot: #dcebf2c9;
-    box-shadow: inset 0 0 14px #7699be40;
+    --flow-base: #fafafa;
+    --flow-edge: #bfd0e4;
+    --flow-dim: #b4c7da5c;
+    --flow-crest: #4f9bdd;
+    --flow-tail: #a4c9ecb3;
 }
+[data-theme="day"] .progress-panel .flow-preview { --flow-dot: 1.75px; }
 
 .batch-progress { display: flex; align-items: center; gap: 12px; }
 .batch-progress-meter { display: grid; flex: 1; min-width: 0; gap: 6px; }
-.flow-preview-small { width: 46px; flex: none; }
+.flow-preview-small { flex: none; --flow-grid: 7px; --flow-dot: 1px; }
 
 @media (prefers-reduced-motion: reduce) {
-    .flow-preview::before { animation: none; transform: rotate(-35deg) translateX(16%); }
+    .flow-preview::after { animation: none; }
 }
