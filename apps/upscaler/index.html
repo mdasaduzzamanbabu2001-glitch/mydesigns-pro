@@ -63,6 +63,7 @@
                     <div class="image-area result-area">
                         <img id="result-preview" alt="Upscaled image preview" hidden>
                         <div id="upscale-progress" class="progress-panel" hidden>
+                            <div class="flow-preview" aria-hidden="true"></div>
                             <label id="progress-label" for="progress-bar">Preparing image</label>
                             <progress id="progress-bar" max="100"></progress>
                             <button class="stop-button" id="stop-single" type="button" hidden>Stop</button>
@@ -125,8 +126,11 @@
                 <button id="batch-open" type="button" disabled>Open Output Folder</button>
             </div>
             <div class="batch-progress" id="batch-progress" hidden>
-                <label for="batch-bar">Batch progress</label>
-                <progress id="batch-bar" max="100" value="0"></progress>
+                <div id="batch-flow" class="flow-preview flow-preview-small" aria-hidden="true" hidden></div>
+                <div class="batch-progress-meter">
+                    <label for="batch-bar">Batch progress</label>
+                    <progress id="batch-bar" max="100" value="0"></progress>
+                </div>
             </div>
             <p id="batch-status" class="batch-status" role="status" aria-live="polite"></p>
             <ul id="batch-errors" class="batch-errors" hidden></ul>

@@ -28,6 +28,7 @@ const batchStart = byId('batch-start');
 const batchOpen = byId('batch-open');
 const batchTransferMode = byId('batch-transfer-mode');
 const batchProgress = byId('batch-progress');
+const batchFlow = byId('batch-flow');
 const batchBar = byId('batch-bar');
 const batchStatus = byId('batch-status');
 const batchErrors = byId('batch-errors');
@@ -560,6 +561,7 @@ batchStart.addEventListener('click', async () => {
     setBusy(true);
     batchErrors.hidden = true;
     batchProgress.hidden = false;
+    batchFlow.hidden = false;
     batchBar.value = 0;
     showBatchStatus('Preparing batch…');
     try {
@@ -587,6 +589,7 @@ batchStart.addEventListener('click', async () => {
         showBatchStatus(error.message.replace(/^.*?Error: /, ''), true);
     } finally {
         runningBatch = false;
+        batchFlow.hidden = true;
         stopRequested = false;
         setBusy(false);
     }

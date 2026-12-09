@@ -357,3 +357,58 @@ button.stop-button:hover:enabled { border-color: #fb7185; background: #412433; }
 .scale-control input:disabled { opacity: .5; cursor: default; }
 .scale-ticks, .scale-control small { color: var(--muted); font-size: 11px; }
 .scale-control small { display: block; margin-top: 5px; color: var(--blue); }
+
+.flow-preview {
+    --flow-base: #101520;
+    --flow-edge: #303f55;
+    --flow-dot: #101520b8;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    width: clamp(66px, min(17vh, 32vw), 164px);
+    aspect-ratio: 1;
+    border: 1px solid var(--flow-edge);
+    border-radius: 18%;
+    background: var(--flow-base);
+    box-shadow: inset 0 0 16px #09101b55;
+}
+
+.flow-preview::before, .flow-preview::after {
+    position: absolute;
+    content: "";
+    pointer-events: none;
+}
+
+.flow-preview::before {
+    inset: -55%;
+    background:
+        radial-gradient(ellipse at 66% 41%, #d5e6eb 0%, #91b7ce 11%, #787bc48c 21%, transparent 35%),
+        radial-gradient(ellipse at 34% 58%, #c4dce5 0%, #739cbf 12%, #5674a16f 23%, transparent 37%);
+    opacity: .82;
+    animation: upscale-flow 5.6s linear infinite;
+}
+
+.flow-preview::after {
+    inset: 0;
+    background: radial-gradient(circle, var(--flow-dot) 38%, transparent 69%) 0 0 / 4px 4px;
+}
+
+@keyframes upscale-flow {
+    from { transform: rotate(0deg) translateX(16%); }
+    to { transform: rotate(360deg) translateX(16%); }
+}
+
+[data-theme="day"] .flow-preview {
+    --flow-base: #e6edf6;
+    --flow-edge: #adc7df;
+    --flow-dot: #dcebf2c9;
+    box-shadow: inset 0 0 14px #7699be40;
+}
+
+.batch-progress { display: flex; align-items: center; gap: 12px; }
+.batch-progress-meter { display: grid; flex: 1; min-width: 0; gap: 6px; }
+.flow-preview-small { width: 46px; flex: none; }
+
+@media (prefers-reduced-motion: reduce) {
+    .flow-preview::before { animation: none; transform: rotate(-35deg) translateX(16%); }
+}
