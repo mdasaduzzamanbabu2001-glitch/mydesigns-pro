@@ -21,6 +21,7 @@ const resetBatchOutput = byId('batch-output-default');
 const progressPanel = byId('upscale-progress');
 const progressBar = byId('progress-bar');
 const progressLabel = byId('progress-label');
+const progressPercent = byId('progress-percent');
 const singleMode = byId('single-mode');
 const batchMode = byId('batch-mode');
 const batchChoose = byId('batch-choose');
@@ -60,12 +61,14 @@ let batchOutputReady = false;
 let singleSent = false;
 
 function showProgress(stage, percent) {
-    if (Number.isFinite(percent)) {
+    const measured = Number.isFinite(percent);
+    progressLabel.textContent = stage;
+    progressPercent.hidden = !measured;
+    if (measured) {
         progressBar.value = percent;
-        progressLabel.textContent = stage + ' · ' + percent + '%';
+        progressPercent.textContent = percent + '%';
     } else {
         progressBar.removeAttribute('value');
-        progressLabel.textContent = stage;
     }
 }
 
