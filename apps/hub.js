@@ -173,6 +173,21 @@ function isStudioSender(event) {
     });
 }
 
+ipcMain.handle('suite-drop:send', async (event, target, items) => {
+    if (!started || !isStudioSender(event) || typeof target !== 'string' ||
+        !Object.hasOwn(SECTIONS, target) || !Array.isArray(items) || !items.length || items.length > 200 ||
+        items.some(item => !item || typeof item.name !== 'string' || !item.name ||
+            typeof item.type !== 'string' || !item.type.startsWith('image/') ||
+            !(item.bytes instanceof Uint8Array) || !item.bytes.length || typeof item.sourcePath !== 'string') ||
+        items.reduce((size, item) => size + item.bytes.length, 0) > 64 * 1024 * 1024) {
+        throw new Error('This image drop could not be transferred.');
+    }
+    await open(target);
+    const targetWindow = winOf(target);
+    if (!targetWindow) throw new Error('The destination Studio is unavailable.');
+    targetWindow.webContents.send('suite-drop:receive', items);
+});
+
 ipcMain.handle('suite-image:clipboard', event => {
     if (!isStudioSender(event)) throw new Error('Clipboard access is available from Studio windows.');
     const image = clipboard.readImage();

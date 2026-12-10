@@ -3,6 +3,8 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('api', {
+    sendSuiteDrop: (target, items) => ipcRenderer.invoke('suite-drop:send', target, items),
+    onSuiteDrop: callback => ipcRenderer.on('suite-drop:receive', (_event, items) => callback(items)),
     readClipboardImage: () => ipcRenderer.invoke('suite-image:clipboard'),
     getSuiteTheme: legacyTheme => ipcRenderer.invoke('suite-theme:get', legacyTheme),
     setSuiteTheme: theme => ipcRenderer.invoke('suite-theme:set', theme),

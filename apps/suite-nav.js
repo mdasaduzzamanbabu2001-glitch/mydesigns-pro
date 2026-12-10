@@ -81,6 +81,8 @@
     '#suite-uph.dark .uph-notes{color:#a8b5c9}',
     '#suite-uph .uph-empty{padding:30px 10px;text-align:center;font-size:13px;color:#64748b}',
     '#suite-nav .s-hint{font-size:11px;color:#64748b}',
+    '#suite-nav .s-upcoming{opacity:.75;cursor:default;white-space:nowrap}#suite-nav .s-upcoming span{padding:2px 6px;border:1px solid currentColor;border-radius:999px;font-size:10px}',
+    '#suite-nav .s-tab.drag-target{outline:2px solid #38bdf8;outline-offset:-2px}',
     '@media(max-width:1280px){#suite-nav .s-hint{display:none}}',
     '@media(max-width:920px){#suite-nav{gap:5px;padding:0 8px}#suite-nav .s-tab,#suite-nav .s-upd{padding:0 7px}#suite-nav .s-upd{margin-right:0}#suite-nav .s-brand{margin-right:0;padding-right:6px}}'
   ].join('\n');
@@ -91,6 +93,7 @@
 
   var ICON_PIXELCUT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>';
   var ICON_MYDESIGN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg>';
+  var ICON_GEMINI = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2c1.5 6 4 8.5 10 10-6 1.5-8.5 4-10 10C10.5 16 8 13.5 2 12c6-1.5 8.5-4 10-10Z"/></svg>';
   var ICON_UPSCALER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 16l8-8m-6 0h6v6"/></svg>';
   var LOGO = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/><path d="M13 7h8M3 17h8"/></svg>';
 
@@ -108,6 +111,7 @@
     '<button class="s-tab" data-target="pixelcut" title="Ctrl+1">' + ICON_PIXELCUT + 'Pixelcut Studio</button>' +
     '<button class="s-tab" data-target="mydesign" title="Ctrl+2">' + ICON_MYDESIGN + 'MyDesigns Studio</button>' +
     '<button class="s-tab" data-target="upscaler" title="Ctrl+3">' + ICON_UPSCALER + 'Upscaler Studio</button>' +
+    '<button class="s-tab s-upcoming" type="button" disabled>' + ICON_GEMINI + 'Gemini <span>Upcoming</span></button>' +
     '<div class="s-spacer"></div>' +
     '<button class="s-theme" type="button" aria-label="Night mode" aria-pressed="false" title="Switch Day / Night" disabled><span class="s-theme-icon" aria-hidden="true"></span><span class="s-theme-label">Day</span><span class="s-theme-track" aria-hidden="true"></span></button>' +
     '<button class="s-upd s-check" id="checkUpdateBtn" type="button" title="Check for updates">' + UPDATE_ICON + '<span>Update</span></button>' +
@@ -350,11 +354,70 @@
     });
   });
 
-  var tabs = nav.querySelectorAll('.s-tab');
-  Array.prototype.forEach.call(tabs, function (t) {
-    if (t.getAttribute('data-target') === active) t.classList.add('active');
-    t.addEventListener('click', function () { go(t.getAttribute('data-target')); });
+  window.api?.onSuiteDrop?.(items => {
+    const files = items.map(item => {
+      const file = new File([item.bytes], item.name, { type: item.type });
+      if (item.sourcePath) Object.defineProperty(file, 'path', { value: item.sourcePath });
+      return file;
+    });
+    deliverClipboard({ files, fromStudioDrop: true });
   });
+
+  const tabs = nav.querySelectorAll('.s-tab[data-target]');
+  for (const tab of tabs) {
+    const target = tab.dataset.target;
+    if (target === active) tab.classList.add('active');
+    tab.addEventListener('click', () => go(target));
+    let hover;
+    let requested = false;
+    const hasFiles = event => event.dataTransfer?.types.includes('Files');
+    function clearHover() {
+      clearTimeout(hover);
+      hover = undefined;
+      requested = false;
+      tab.classList.remove('drag-target');
+    }
+    tab.addEventListener('dragover', event => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
+      tab.classList.add('drag-target');
+      if (!hover && !requested && target !== active) {
+        hover = setTimeout(() => {
+          hover = undefined;
+          requested = true;
+          go(target);
+        }, 400);
+      }
+    });
+    tab.addEventListener('dragleave', event => {
+      if (!tab.contains(event.relatedTarget)) clearHover();
+    });
+    tab.addEventListener('drop', async event => {
+      clearHover();
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const files = Array.from(event.dataTransfer.files).filter(file => file.type.startsWith('image/'));
+      if (!files.length) return;
+      if (target === active) {
+        deliverClipboard({ files, fromStudioDrop: true });
+        return;
+      }
+      try {
+        if (files.reduce((size, file) => size + file.size, 0) > 64 * 1024 * 1024) {
+          throw new Error('Direct tab drops support up to 64 MB at a time. Hold over the tab, then drop inside the Studio.');
+        }
+        const items = await Promise.all(files.map(async file => ({
+          name: file.name, type: file.type, bytes: new Uint8Array(await file.arrayBuffer()),
+          sourcePath: file.path || window.api.getFilePath?.(file) || ''
+        })));
+        await window.api.sendSuiteDrop(target, items);
+      } catch (error) {
+        deliverClipboard({ error: error.message.replace(/^.*?Error: /, '') });
+      }
+    });
+  }
 
   function go(target) {
     window.api?.switchSection?.(target);

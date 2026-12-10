@@ -291,7 +291,9 @@ zone.addEventListener('drop', event => {
 });
 
 window.addEventListener('suite-image-paste', ({ detail }) => {
-    if (busy || form.hidden) return;
+    if (busy) return;
+    if (detail.fromStudioDrop) showBatchMode(false);
+    if (form.hidden) return;
     if (detail.error) { showStatus(detail.error, true); return; }
     selectFile(detail.files[0]);
 });
