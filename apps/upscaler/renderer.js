@@ -10,6 +10,7 @@ const sendPixelcut = byId('send-to-pixelcut');
 const zone = byId('drop-zone');
 const original = byId('original-preview');
 const output = byId('result-preview');
+const resultArea = output.parentElement;
 const status = byId('status');
 const singleReset = byId('single-reset');
 const batchReset = byId('batch-reset');
@@ -112,6 +113,7 @@ function setBusy(value) {
 }
 
 function clearPreview(image, sizeId) {
+    image.onload = null;
     if (image.hasAttribute('src')) URL.revokeObjectURL(image.src);
     image.removeAttribute('src');
     image.hidden = true;
@@ -122,7 +124,10 @@ function clearPreview(image, sizeId) {
 function showPreview(image, sizeId, blob) {
     image.onload = () => {
         byId(sizeId).textContent = image.naturalWidth + ' × ' + image.naturalHeight;
-        if (image === output) compareHint.hidden = false;
+        if (image === output) {
+            compareHint.hidden = false;
+            resultArea.classList.add('result-reveal');
+        }
     };
     image.src = URL.createObjectURL(blob);
     image.hidden = false;
@@ -228,6 +233,7 @@ function resetOutput() {
     hideLens();
     lensZoom = defaultZoom;
     compareHint.hidden = true;
+    resultArea.classList.remove('result-reveal');
     clearPreview(output, 'result-size');
     byId('result-prompt').hidden = false;
     byId('result-message').textContent = file ? 'Ready to upscale' : 'Choose an image to get started';

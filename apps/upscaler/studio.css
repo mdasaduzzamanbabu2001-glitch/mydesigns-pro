@@ -168,6 +168,32 @@ button.stop-button:hover:enabled { border-color: #fb7185; background: #412433; }
 }
 .image-area.has-image .preview-action button { box-shadow: 0 3px 12px #0009; }
 .result-area { position: relative; }
+.result-reveal::after {
+    --reveal-glow: #c6e8ff;
+    --reveal-edge: #68b9f7a8;
+    position: absolute;
+    inset: 0;
+    content: "";
+    pointer-events: none;
+    opacity: 0;
+    mask: radial-gradient(circle, #000 1px, transparent 1.55px) center / 6px 6px;
+    background: linear-gradient(150deg,
+        transparent 36%, var(--reveal-edge) 45%, var(--reveal-glow) 50%,
+        var(--reveal-edge) 55%, transparent 64%) 0 0 / 100% 350% no-repeat;
+    animation: upscale-result-reveal 1.35s ease-out both;
+}
+[data-theme="day"] .result-reveal::after {
+    --reveal-glow: #408fd3;
+    --reveal-edge: #80bdf38c;
+}
+.result-area .preview-action { z-index: 1; }
+
+@keyframes upscale-result-reveal {
+    0% { background-position: 0 100%; opacity: 0; }
+    24% { opacity: .8; }
+    73% { opacity: .55; }
+    100% { background-position: 0 0; opacity: 0; }
+}
 .progress-panel { position: absolute; inset: 0; }
 .progress-panel .flow-preview {
     position: absolute;
@@ -482,5 +508,5 @@ button.stop-button:hover:enabled { border-color: #fb7185; background: #412433; }
 .flow-preview-small { flex: none; --flow-grid: 7px; --flow-dot: 1px; }
 
 @media (prefers-reduced-motion: reduce) {
-    .flow-preview::after { animation: none; }
+    .flow-preview::after, .result-reveal::after { animation: none; }
 }
