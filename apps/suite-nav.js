@@ -84,8 +84,8 @@
     '#suite-nav .s-upcoming{opacity:.75;cursor:default;white-space:nowrap}#suite-nav .s-upcoming span{padding:2px 6px;border:1px solid currentColor;border-radius:999px;font-size:10px}',
     '#suite-nav .s-tab.drag-target{outline:2px solid #38bdf8;outline-offset:-2px}',
     '@media(max-width:1280px){#suite-nav .s-hint{display:none}}',
-    '@media(max-width:1080px){#suite-nav .s-upcoming{display:none}}',
-    '@media(max-width:920px){#suite-nav{gap:5px;padding:0 8px}#suite-nav .s-tab,#suite-nav .s-upd{padding:0 7px}#suite-nav .s-upd{margin-right:0}#suite-nav .s-brand{margin-right:0;padding-right:6px}}'
+    '@media(max-width:1260px){#suite-nav .s-upcoming{display:none}}',
+    '@media(max-width:920px){#suite-nav{gap:5px;padding:0 8px}#suite-nav .s-tab,#suite-nav .s-upd{padding:0 7px}#suite-nav .s-upd{margin-right:0}#suite-nav .s-brand{margin-right:0;padding-right:6px}#suite-nav .s-tab svg{display:none}#suite-nav .s-upd{font-size:10px}#suite-nav .s-tab{font-size:11px}}'
   ].join('\n');
   var style = document.createElement('style');
   style.id = 'suite-nav-style';
@@ -114,6 +114,7 @@
     '<button class="s-tab" data-target="mydesign" title="Ctrl+2">' + ICON_MYDESIGN + 'MyDesigns Studio</button>' +
     '<button class="s-tab" data-target="upscaler" title="Ctrl+3">' + ICON_UPSCALER + 'Upscaler Studio</button>' +
     '<button class="s-tab" data-target="hoodie" title="Ctrl+4">' + ICON_HOODIE + 'Hoodie Studio</button>' +
+    '<button class="s-tab" data-target="mockup" title="Ctrl+5">' + ICON_MYDESIGN + 'Mockup Studio</button>' +
     '<button class="s-tab s-upcoming" type="button" disabled>' + ICON_GEMINI + 'Gemini <span>Upcoming</span></button>' +
     '<div class="s-spacer"></div>' +
     '<button class="s-theme" type="button" aria-label="Night mode" aria-pressed="false" title="Switch Day / Night" disabled><span class="s-theme-icon" aria-hidden="true"></span><span class="s-theme-label">Day</span><span class="s-theme-track" aria-hidden="true"></span></button>' +
@@ -371,7 +372,7 @@
     const target = tab.dataset.target;
     if (target === active) tab.classList.add('active');
     tab.addEventListener('click', () => go(target));
-    if (target === 'hoodie') continue;
+    if (['hoodie', 'mockup'].includes(target)) continue;
     let hover;
     let requested = false;
     const hasFiles = event => event.dataTransfer?.types.includes('Files');
@@ -432,5 +433,6 @@
     else if (e.key === '2') { e.preventDefault(); go('mydesign'); }
     else if (e.key === '3') { e.preventDefault(); go('upscaler'); }
     else if (e.key === '4') { e.preventDefault(); go('hoodie'); }
+    else if (e.key === '5') { e.preventDefault(); go('mockup'); }
   });
 })();

@@ -25,6 +25,8 @@ const SUITE_FILES = [
     ['apps/hub.js', 'text'], ['apps/suite-nav.js', 'text'],
     ['apps/hoodie/main.js', 'text'], ['apps/hoodie/preload.js', 'text'], ['apps/hoodie/index.html', 'text'],
     ['apps/hoodie/renderer.js', 'text'], ['apps/hoodie/studio.css', 'text'],
+    ['apps/mockup/main.js', 'text'], ['apps/mockup/preload.js', 'text'], ['apps/mockup/index.html', 'text'],
+    ['apps/mockup/renderer.js', 'text'], ['apps/mockup/studio.css', 'text'],
     ['apps/upscaler/main.js', 'text'], ['apps/upscaler/preload.js', 'text'],
     ['apps/upscaler/renderer.js', 'text'], ['apps/upscaler/index.html', 'text'],
     ['apps/upscaler/studio.css', 'text'],

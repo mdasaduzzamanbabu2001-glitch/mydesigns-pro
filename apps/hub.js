@@ -12,7 +12,8 @@ const mydesign = require('./mydesign/main.js');
 const pixelcut = require('./pixelcut/main.js');
 const upscaler = require('./upscaler/main.js');
 const hoodie = require('./hoodie/main.js');
-const SECTIONS = { pixelcut, mydesign, upscaler, hoodie };
+const mockup = require('./mockup/main.js');
+const SECTIONS = { pixelcut, mydesign, upscaler, hoodie, mockup };
 
 // Chromium switches are process-wide: use the union of both apps' "disable-features" lists.
 app.commandLine.appendSwitch('disable-features', [
@@ -176,7 +177,7 @@ function isStudioSender(event) {
 
 ipcMain.handle('suite-drop:send', async (event, target, items) => {
     if (!started || !isStudioSender(event) || typeof target !== 'string' ||
-        !Object.hasOwn(SECTIONS, target) || target === 'hoodie' || !Array.isArray(items) || !items.length || items.length > 200 ||
+        !Object.hasOwn(SECTIONS, target) || ['hoodie', 'mockup'].includes(target) || !Array.isArray(items) || !items.length || items.length > 200 ||
         items.some(item => !item || typeof item.name !== 'string' || !item.name ||
             typeof item.type !== 'string' || !item.type.startsWith('image/') ||
             !(item.bytes instanceof Uint8Array) || !item.bytes.length || typeof item.sourcePath !== 'string') ||

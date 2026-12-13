@@ -1,0 +1,199 @@
+'use strict';
+
+const { BrowserWindow, dialog, ipcMain, shell } = require('electron');
+const { spawn } = require('node:child_process');
+const { createReadStream } = require('node:fs');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { createInterface } = require('node:readline');
+
+const directory = path.join(os.homedir(), '.protoolsuite-mockup');
+const python = path.join(directory, 'venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+const script = path.join(directory, 'engine', 'worker.py');
+const paths = {
+    state: ['GET', '/api/state'],
+    templates: ['GET', '/api/psd'],
+    progress: ['GET', '/api/progress'],
+    settings: ['POST', '/api/settings'],
+    choice: ['POST', '/api/choice'],
+    output: ['POST', '/api/output'],
+    generate: ['POST', '/api/generate'],
+    stop: ['POST', '/api/stop'],
+    reset: ['POST', '/api/reset']
+};
+const tones = ['white', 'black'];
+const slots = ['flat', 'tshirt', 'people'];
+const imageExtensions = ['png', 'jpg', 'jpeg', 'webp', 'tif', 'tiff', 'bmp'];
+let win;
+let generation = 0;
+let worker;
+let requestId = 0;
+let actionPending = false;
+const pending = new Map();
+
+async function engineReady() {
+    try {
+        await Promise.all([fs.access(python), fs.access(script)]);
+        return true;
+    } catch (_) { return false; }
+}
+
+function stopWorker(reason) {
+    const child = worker;
+    worker = undefined;
+    child?.kill();
+    for (const task of pending.values()) {
+        clearTimeout(task.timer);
+        task.reject(reason);
+    }
+    pending.clear();
+}
+
+function startWorker() {
+    const child = spawn(python, ['-u', script], {
+        env: { ...process.env, PYTHONIOENCODING: 'utf-8', MOCKUP_APP_DATA: path.join(directory, 'data') },
+        windowsHide: true, stdio: ['pipe', 'pipe', 'pipe']
+    });
+    worker = child;
+    child.stderr.resume();
+    const failed = () => {
+        if (child === worker) stopWorker(new Error('Mockup engine unavailable. Run SETUP-MOCKUP.bat again.'));
+    };
+    child.on('error', failed);
+    child.on('exit', failed);
+    child.stdin.on('error', failed);
+    createInterface({ input: child.stdout }).on('line', line => {
+        if (child !== worker) return;
+        let message;
+        try { message = JSON.parse(line); } catch (_) { failed(); return; }
+        const task = pending.get(message.id);
+        if (!task) return;
+        pending.delete(message.id);
+        clearTimeout(task.timer);
+        if (message.ok) task.resolve(message.data);
+        else task.reject(new Error(message.data?.error || 'Mockup operation failed.'));
+    });
+    return child;
+}
+
+function callWorker([method, endpoint], { body, uploads } = {}) {
+    const child = worker || startWorker();
+    const id = ++requestId;
+    return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => stopWorker(new Error('The Mockup engine timed out.')), 120000);
+        pending.set(id, { resolve, reject, timer });
+        child.stdin.write(JSON.stringify({ id, method, path: endpoint, body, uploads }) + '\n');
+    });
+}
+
+function requireWindow(session) {
+    if (session !== generation) throw new Error('Mockup Studio was closed or reloaded.');
+}
+
+async function upload(action, tone, session) {
+    const template = action === 'template';
+    if (!(template ? slots : tones).includes(tone)) throw new Error('Unknown template or design colour.');
+    const result = await dialog.showOpenDialog(win, {
+        properties: template ? ['openFile'] : ['openFile', 'multiSelections'],
+        filters: [{ name: template ? 'PSD template' : 'Design images', extensions: template ? ['psd'] : imageExtensions }]
+    });
+    requireWindow(session);
+    if (result.canceled) return null;
+    const limit = 100 * 1024 * 1024;
+    const uploads = [];
+    let size = 0;
+    for (const filename of result.filePaths) {
+        if (!await fs.stat(filename).then(stat => stat.isFile())) throw new Error('Choose regular files.');
+        const chunks = [];
+        for await (const chunk of createReadStream(filename)) {
+            size += chunk.length;
+            if (size > limit) throw new Error('Select up to 100 MB at a time.');
+            chunks.push(chunk);
+        }
+        uploads.push({ field: template ? 'file' : 'files', name: path.basename(filename), data: Buffer.concat(chunks).toString('base64') });
+    }
+    requireWindow(session);
+    return callWorker(['POST', (template ? '/api/psd/' : '/api/designs/') + tone], { uploads });
+}
+
+async function operate(action, value, session) {
+    if (action === 'designs' || action === 'template') return upload(action, value, session);
+    if (action === 'output') {
+        const result = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] });
+        requireWindow(session);
+        if (result.canceled) return null;
+        return callWorker(paths.output, { body: { path: result.filePaths[0] } });
+    }
+    if (action === 'openOutput') {
+        const state = await callWorker(paths.state);
+        requireWindow(session);
+        if (!state.output_dir) throw new Error('Choose an output folder first.');
+        const error = await shell.openPath(state.output_dir);
+        if (error) throw new Error(error);
+        return null;
+    }
+    if (action === 'choice') {
+        if (!tones.includes(value?.tone) || !['1st', '2nd', 'random'].includes(value?.value)) {
+            throw new Error('Choose a People Shirt variant.');
+        }
+        return callWorker(paths.choice, { body: { tone: value.tone, value: value.value } });
+    }
+    if (action === 'settings') {
+        const quality = value?.quality;
+        const trim = value?.trim;
+        if (!Number.isInteger(quality) || quality < 60 || quality > 100 || typeof trim !== 'boolean') {
+            throw new Error('Choose a JPG quality from 60 to 100.');
+        }
+        return callWorker(paths.settings, { body: { quality, trim } });
+    }
+    if (!Object.hasOwn(paths, action)) throw new Error('Unknown Mockup operation.');
+    return callWorker(paths[action]);
+}
+
+ipcMain.handle('mockup:request', async (event, action, value) => {
+    if (!win || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame) {
+        throw new Error('Invalid Mockup Studio window.');
+    }
+    if (action === 'engineStatus') return { ready: await engineReady() };
+    const session = generation;
+    if (!worker && !await engineReady()) throw new Error('Run SETUP-MOCKUP.bat to install the engine.');
+    requireWindow(session);
+    const readOnly = ['state', 'progress', 'templates'].includes(action);
+    if (!readOnly && actionPending) throw new Error('Wait for the current action to finish.');
+    if (!readOnly) actionPending = true;
+    try {
+        const result = await operate(action, value, session);
+        requireWindow(session);
+        return result;
+    } finally {
+        if (!readOnly) actionPending = false;
+    }
+});
+
+function createWindow({ background = false } = {}) {
+    win = new BrowserWindow({
+        width: 1200, height: 800, minWidth: 820, minHeight: 620, show: false,
+        autoHideMenuBar: true, backgroundColor: '#071929',
+        icon: path.join(__dirname, '../../icon.png'),
+        webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true, devTools: false }
+    });
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    win.webContents.on('will-navigate', event => event.preventDefault());
+    win.webContents.on('did-start-navigation', (_event, _url, inPlace, mainFrame) => {
+        if (mainFrame && !inPlace) generation++;
+    });
+    if (!background) win.once('ready-to-show', () => win?.show());
+    win.once('closed', () => { win = null; cleanup(); });
+    win.loadFile(path.join(__dirname, 'index.html')).catch(error => {
+        console.error('Mockup Studio failed to load:', error.message);
+        win?.destroy();
+    });
+}
+
+function cleanup() {
+    generation++;
+    stopWorker(new Error('Mockup Studio closed.'));
+}
+
+module.exports = { createWindow, getWindow: () => win, cleanup };
