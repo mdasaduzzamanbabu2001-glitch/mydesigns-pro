@@ -113,7 +113,7 @@
     '<button class="s-tab" data-target="pixelcut" title="Ctrl+1">' + ICON_PIXELCUT + 'Pixelcut Studio</button>' +
     '<button class="s-tab" data-target="mydesign" title="Ctrl+2">' + ICON_MYDESIGN + 'MyDesigns Studio</button>' +
     '<button class="s-tab" data-target="upscaler" title="Ctrl+3">' + ICON_UPSCALER + 'Upscaler Studio</button>' +
-    '<button class="s-tab" data-target="hoodie" title="Ctrl+4 · Admin only">' + ICON_HOODIE + 'Hoodie Studio</button>' +
+    '<button class="s-tab" data-target="hoodie" title="Ctrl+4">' + ICON_HOODIE + 'Hoodie Studio</button>' +
     '<button class="s-tab s-upcoming" type="button" disabled>' + ICON_GEMINI + 'Gemini <span>Upcoming</span></button>' +
     '<div class="s-spacer"></div>' +
     '<button class="s-theme" type="button" aria-label="Night mode" aria-pressed="false" title="Switch Day / Night" disabled><span class="s-theme-icon" aria-hidden="true"></span><span class="s-theme-label">Day</span><span class="s-theme-track" aria-hidden="true"></span></button>' +

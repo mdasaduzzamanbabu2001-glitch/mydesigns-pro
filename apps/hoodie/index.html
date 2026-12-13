@@ -15,17 +15,14 @@
             <span class="studio-icon"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 7c0-3 1.5-5 4-5s4 2 4 5l5 4-2 5-2-1v7H7v-7l-2 1-2-5 5-4Zm0 0 4 4 4-4M10 17h4"/></svg></span>
             <div><h1>Hoodie Studio</h1><p>Generate hoodie mockups from a layered PSD and designs grouped by colour.</p></div>
         </div>
-        <button id="lock" type="button" hidden>Lock Studio</button>
     </header>
-    <form id="unlock" class="controls" hidden>
-        <div class="auth-copy"><strong>Admin access</strong><p>Enter your Hoodie Studio password to use these tools.</p></div>
-        <label>Admin password <input id="password" type="password" autocomplete="current-password" required></label>
-        <button class="primary">Unlock Studio</button>
-    </form>
-    <p id="setup-note" class="controls">Checking access…</p>
+    <div id="setup-panel" class="controls">
+        <p id="setup-note">Checking Hoodie engine…</p>
+        <button type="button" id="check-engine" hidden>Check again</button>
+    </div>
     <fieldset id="tools" disabled>
         <div class="controls">
-            <div class="auth-copy"><strong>PSD template</strong><p id="template-info">Hoodie Flat Data</p></div>
+            <div class="control-copy"><strong>PSD template</strong><p id="template-info">Hoodie Flat Data</p></div>
             <button type="button" data-action="template" data-edit>Replace PSD</button>
         </div>
         <div class="tone-grid">
@@ -34,7 +31,7 @@
             <section class="preview-panel" data-tone="grey"><div class="panel-heading"><h2>Grey hoodies</h2></div><ul aria-label="Grey designs"></ul><div class="panel-footer"><button type="button" class="choose-btn" data-action="designs" data-value="grey" data-edit>Choose designs</button></div></section>
         </div>
         <div class="controls">
-            <div class="auth-copy"><strong>Output folder</strong><p id="output-path">Choose where to save the JPG mockups.</p></div>
+            <div class="control-copy"><strong>Output folder</strong><p id="output-path">Choose where to save the JPG mockups.</p></div>
             <button type="button" data-action="output" data-edit>Choose folder</button>
             <button type="button" data-action="openOutput">Open folder</button>
         </div>

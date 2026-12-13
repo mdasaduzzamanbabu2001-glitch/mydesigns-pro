@@ -1,14 +1,11 @@
 'use strict';
 
 const byId = id => document.getElementById(id);
-const accessForm = byId('unlock');
 const tools = byId('tools');
 const note = byId('setup-note');
 const status = byId('hoodie-status');
 const request = (action, value) => window.api.hoodie(action, value);
-let unlocked = false;
-let configured = false;
-let revision = 0;
+let ready = false;
 let running = false;
 let pending = false;
 let timer;
@@ -27,31 +24,9 @@ function items(list, values) {
 }
 
 function controls() {
-    tools.disabled = !unlocked || pending;
+    tools.disabled = !ready || pending;
     for (const input of tools.querySelectorAll('[data-edit]')) input.disabled = running;
     tools.querySelector('[data-action="stop"]').hidden = !running;
-}
-
-function locked() {
-    revision++;
-    unlocked = running = false;
-    clearTimeout(timer);
-    accessForm.hidden = !configured;
-    note.hidden = configured;
-    accessForm.reset();
-    byId('lock').hidden = true;
-    byId('output-path').textContent = 'Choose where to save the JPG mockups.';
-    byId('template-info').textContent = 'Hoodie Flat Data';
-    byId('quality').value = 95;
-    byId('trim').checked = true;
-    for (const list of tools.querySelectorAll('[data-tone] ul')) items(list, ['No designs selected']);
-    byId('progress-panel').hidden = true;
-    byId('progress-count').textContent = '';
-    byId('summary').textContent = '';
-    byId('progress').value = 0;
-    items(byId('jobs'), []);
-    message('');
-    controls();
 }
 
 function showState(data) {
@@ -66,10 +41,9 @@ function showState(data) {
     controls();
 }
 
-async function poll(session) {
+async function poll() {
     clearTimeout(timer);
     const data = await request('progress');
-    if (revision !== session) return;
     running = data.running;
     byId('progress-panel').hidden = !running && !data.total && !data.summary;
     byId('progress-count').textContent = data.done + ' / ' + data.total;
@@ -79,67 +53,53 @@ async function poll(session) {
     byId('summary').textContent = data.summary || data.current;
     items(byId('jobs'), data.items.map(item => item.name + ' · ' + item.status + (item.message ? ' · ' + item.message : '')));
     controls();
-    if (running) timer = setTimeout(() => poll(session).catch(error => {
-        if (revision === session) message(error.message, true);
+    if (running) timer = setTimeout(() => poll().catch(error => {
+        message(error.message, true);
     }), 500);
 }
 
-async function refresh(session) {
+async function refresh() {
     const [data, templates] = await Promise.all([request('state'), request('templates')]);
-    if (revision !== session) return;
     showState(data);
     byId('template-info').textContent = templates[0].msg;
-    await poll(session);
+    await poll();
 }
 
-window.api.onHoodieLocked(locked);
-request('access').then(access => {
-    configured = access.configured;
-    note.textContent = 'Hoodie Studio is view-only on this account. The private admin setup enables access.';
-    locked();
-    note.hidden = configured;
-}).catch(error => { note.textContent = error.message; });
-
-accessForm.addEventListener('submit', async event => {
-    event.preventDefault();
-    const button = accessForm.querySelector('button');
-    button.disabled = true;
-    const session = revision;
+async function checkEngine() {
+    if (pending) return;
+    pending = true;
+    controls();
     try {
-        await request('unlock', byId('password').value);
-        if (revision !== session) return;
-        accessForm.reset();
-        accessForm.hidden = true;
-        byId('lock').hidden = false;
-        unlocked = true;
-        pending = true;
-        controls();
-        await refresh(session);
-        if (revision === session) message('Studio unlocked.');
+        const engine = await request('engineStatus');
+        ready = engine.ready;
+        note.textContent = 'Run SETUP-HOODIE.bat to install the Hoodie engine on this PC.';
+        byId('setup-panel').hidden = ready;
+        byId('check-engine').hidden = ready;
+        if (ready) await refresh();
     } catch (error) {
-        accessForm.reset();
-        if (revision === session) message(error.message, true);
+        note.textContent = error.message;
+        byId('check-engine').hidden = false;
     } finally {
-        button.disabled = false;
         pending = false;
         controls();
     }
-});
+}
 
-byId('lock').addEventListener('click', () => request('lock').catch(error => message(error.message, true)));
+for (const list of tools.querySelectorAll('[data-tone] ul')) items(list, ['No designs selected']);
+byId('check-engine').addEventListener('click', checkEngine);
+checkEngine();
 
 async function perform(action, value) {
-    if (!unlocked || pending) return;
-    const session = revision;
+    if (!ready || pending) return;
     if (action === 'reset' && !confirm('Clear the selected designs and finished batch history?')) return;
     pending = true;
     controls();
     message('');
     try {
         await request(action, value);
-        if (revision === session) await refresh(session);
+        await refresh();
     } catch (error) {
-        if (revision === session) message(error.message, true);
+        message(error.message, true);
     } finally {
         pending = false;
         controls();

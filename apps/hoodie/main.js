@@ -2,18 +2,15 @@
 
 const { BrowserWindow, dialog, ipcMain, shell } = require('electron');
 const { spawn } = require('node:child_process');
-const { scrypt, timingSafeEqual } = require('node:crypto');
 const { createReadStream } = require('node:fs');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { createInterface } = require('node:readline');
-const { promisify } = require('node:util');
 
 const directory = path.join(os.homedir(), '.protoolsuite-hoodie-admin');
 const python = path.join(directory, 'venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
 const script = path.join(directory, 'engine', 'worker.py');
-const derive = promisify(scrypt);
 const paths = {
     state: ['GET', '/api/state'],
     templates: ['GET', '/api/psd'],
@@ -26,50 +23,17 @@ const paths = {
 };
 const imageExtensions = ['png', 'jpg', 'jpeg', 'webp', 'tif', 'tiff', 'bmp'];
 let win;
-let unlocked = false;
-let checking = false;
 let generation = 0;
-let retryAt = 0;
 let worker;
 let requestId = 0;
 let actionPending = false;
 const pending = new Map();
 
-async function configuration() {
+async function engineReady() {
     try {
-        const record = JSON.parse(await fs.readFile(path.join(directory, 'admin.json'), 'utf8'));
-        if (!/^[a-f0-9]{64}$/.test(record.salt) || !/^[a-f0-9]{128}$/.test(record.digest)) return null;
         await Promise.all([fs.access(python), fs.access(script)]);
-        return record;
-    } catch (_) { return null; }
-}
-
-function lock() {
-    generation++;
-    unlocked = false;
-    if (win && !win.isDestroyed()) win.webContents.send('hoodie:locked');
-}
-
-async function unlock(password) {
-    const now = Date.now();
-    if (checking || now < retryAt) throw new Error('Wait a moment and try again.');
-    if (typeof password !== 'string' || Buffer.byteLength(password) > 256) throw new Error('Invalid password.');
-    checking = true;
-    const attempt = generation;
-    try {
-        const record = await configuration();
-        if (!record) throw new Error('The private admin setup is missing on this account.');
-        const actual = await derive(password, Buffer.from(record.salt, 'hex'), 64);
-        if (!timingSafeEqual(actual, Buffer.from(record.digest, 'hex'))) {
-            retryAt = Date.now() + 2000;
-            throw new Error('Incorrect admin password.');
-        }
-        if (attempt !== generation) throw new Error('Unlock cancelled.');
-        unlocked = true;
-        return { unlocked: true };
-    } finally {
-        checking = false;
-    }
+        return true;
+    } catch (_) { return false; }
 }
 
 function stopWorker(reason) {
@@ -91,7 +55,7 @@ function startWorker() {
     worker = child;
     child.stderr.resume();
     const failed = () => {
-        if (child === worker) stopWorker(new Error('Hoodie engine unavailable. Run the private admin setup again.'));
+        if (child === worker) stopWorker(new Error('Hoodie engine unavailable. Run SETUP-HOODIE.bat again.'));
     };
     child.on('error', failed);
     child.on('exit', failed);
@@ -120,8 +84,8 @@ function callWorker([method, endpoint], { body, uploads } = {}) {
     });
 }
 
-function requireSession(session) {
-    if (!unlocked || session !== generation) throw new Error('Unlock Hoodie Studio to continue.');
+function requireWindow(session) {
+    if (session !== generation) throw new Error('Hoodie Studio was closed or reloaded.');
 }
 
 async function upload(action, tone, session) {
@@ -131,7 +95,7 @@ async function upload(action, tone, session) {
         properties: template ? ['openFile'] : ['openFile', 'multiSelections'],
         filters: [{ name: template ? 'PSD template' : 'Design images', extensions: template ? ['psd'] : imageExtensions }]
     });
-    requireSession(session);
+    requireWindow(session);
     if (result.canceled) return null;
     const limit = 100 * 1024 * 1024;
     const uploads = [];
@@ -146,7 +110,7 @@ async function upload(action, tone, session) {
         }
         uploads.push({ field: template ? 'file' : 'files', name: path.basename(filename), data: Buffer.concat(chunks).toString('base64') });
     }
-    requireSession(session);
+    requireWindow(session);
     return callWorker(['POST', template ? '/api/psd/hoodie' : '/api/designs/' + tone], { uploads });
 }
 
@@ -154,13 +118,13 @@ async function operate(action, value, session) {
     if (action === 'designs' || action === 'template') return upload(action, value, session);
     if (action === 'output') {
         const result = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] });
-        requireSession(session);
+        requireWindow(session);
         if (result.canceled) return null;
         return callWorker(paths.output, { body: { path: result.filePaths[0] } });
     }
     if (action === 'openOutput') {
         const state = await callWorker(paths.state);
-        requireSession(session);
+        requireWindow(session);
         if (!state.output_dir) throw new Error('Choose an output folder first.');
         const error = await shell.openPath(state.output_dir);
         if (error) throw new Error(error);
@@ -182,17 +146,16 @@ ipcMain.handle('hoodie:request', async (event, action, value) => {
     if (!win || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame) {
         throw new Error('Invalid Hoodie Studio window.');
     }
-    if (action === 'access') return { unlocked, configured: Boolean(await configuration()) };
-    if (action === 'lock') { lock(); return { unlocked: false }; }
-    if (action === 'unlock') return unlock(value);
+    if (action === 'engineStatus') return { ready: await engineReady() };
     const session = generation;
-    requireSession(session);
+    if (!worker && !await engineReady()) throw new Error('Run SETUP-HOODIE.bat to install the engine.');
+    requireWindow(session);
     const readOnly = ['state', 'progress', 'templates'].includes(action);
     if (!readOnly && actionPending) throw new Error('Wait for the current action to finish.');
     if (!readOnly) actionPending = true;
     try {
         const result = await operate(action, value, session);
-        requireSession(session);
+        requireWindow(session);
         return result;
     } finally {
         if (!readOnly) actionPending = false;
@@ -209,9 +172,8 @@ function createWindow({ background = false } = {}) {
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', event => event.preventDefault());
     win.webContents.on('did-start-navigation', (_event, _url, inPlace, mainFrame) => {
-        if (mainFrame && !inPlace) lock();
+        if (mainFrame && !inPlace) generation++;
     });
-    win.on('hide', lock);
     if (!background) win.once('ready-to-show', () => win?.show());
     win.once('closed', () => { win = null; cleanup(); });
     win.loadFile(path.join(__dirname, 'index.html')).catch(error => {
@@ -221,7 +183,7 @@ function createWindow({ background = false } = {}) {
 }
 
 function cleanup() {
-    lock();
+    generation++;
     stopWorker(new Error('Hoodie Studio closed.'));
 }
 
