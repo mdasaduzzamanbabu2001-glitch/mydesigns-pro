@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'">
+    <title>Hoodie Studio · Pro Tool Suite</title>
+    <link rel="stylesheet" href="../upscaler/studio.css">
+    <link rel="stylesheet" href="studio.css">
+</head>
+<body class="night-mode">
+<main class="studio">
+    <header class="studio-header">
+        <div class="studio-title">
+            <span class="studio-icon"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 7c0-3 1.5-5 4-5s4 2 4 5l5 4-2 5-2-1v7H7v-7l-2 1-2-5 5-4Zm0 0 4 4 4-4M10 17h4"/></svg></span>
+            <div><h1>Hoodie Studio</h1><p>Generate hoodie mockups from a layered PSD and designs grouped by colour.</p></div>
+        </div>
+        <button id="lock" type="button" hidden>Lock Studio</button>
+    </header>
+    <form id="unlock" class="controls" hidden>
+        <div class="auth-copy"><strong>Admin access</strong><p>Enter your Hoodie Studio password to use these tools.</p></div>
+        <label>Admin password <input id="password" type="password" autocomplete="current-password" required></label>
+        <button class="primary">Unlock Studio</button>
+    </form>
+    <p id="setup-note" class="controls">Checking access…</p>
+    <fieldset id="tools" disabled>
+        <div class="controls">
+            <div class="auth-copy"><strong>PSD template</strong><p id="template-info">Hoodie Flat Data</p></div>
+            <button type="button" data-action="template" data-edit>Replace PSD</button>
+        </div>
+        <div class="tone-grid">
+            <section class="preview-panel" data-tone="white"><div class="panel-heading"><h2>White hoodies</h2></div><ul aria-label="White designs"></ul><div class="panel-footer"><button type="button" class="choose-btn" data-action="designs" data-value="white" data-edit>Choose designs</button></div></section>
+            <section class="preview-panel" data-tone="black"><div class="panel-heading"><h2>Black hoodies</h2></div><ul aria-label="Black designs"></ul><div class="panel-footer"><button type="button" class="choose-btn" data-action="designs" data-value="black" data-edit>Choose designs</button></div></section>
+            <section class="preview-panel" data-tone="grey"><div class="panel-heading"><h2>Grey hoodies</h2></div><ul aria-label="Grey designs"></ul><div class="panel-footer"><button type="button" class="choose-btn" data-action="designs" data-value="grey" data-edit>Choose designs</button></div></section>
+        </div>
+        <div class="controls">
+            <div class="auth-copy"><strong>Output folder</strong><p id="output-path">Choose where to save the JPG mockups.</p></div>
+            <button type="button" data-action="output" data-edit>Choose folder</button>
+            <button type="button" data-action="openOutput">Open folder</button>
+        </div>
+        <div class="controls run-controls">
+            <form id="settings">
+                <label>JPG quality <input id="quality" type="number" min="60" max="100" value="95" required data-edit></label>
+                <label><input id="trim" type="checkbox" checked data-edit> Trim transparency</label>
+                <button type="submit" data-edit>Apply settings</button>
+            </form>
+            <div class="run-actions"><button type="button" data-action="reset" data-edit>Clear session</button><button type="button" class="stop-button" data-action="stop" hidden>Stop</button><button type="button" class="primary" data-action="generate" data-edit>Generate Mockups</button></div>
+        </div>
+        <section id="progress-panel" class="preview-panel" hidden>
+            <div class="panel-heading"><h2>Batch progress</h2><span id="progress-count"></span></div>
+            <div class="batch-body"><progress id="progress" max="1" value="0" aria-label="Batch progress"></progress><p id="summary"></p><ul id="jobs"></ul></div>
+        </section>
+    </fieldset>
+    <p id="hoodie-status" role="status" aria-live="polite"></p>
+</main>
+<script src="../suite-nav.js" data-section="hoodie"></script>
+<script src="renderer.js"></script>
+</body>
+</html>

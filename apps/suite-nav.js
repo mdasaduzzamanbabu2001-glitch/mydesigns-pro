@@ -84,6 +84,7 @@
     '#suite-nav .s-upcoming{opacity:.75;cursor:default;white-space:nowrap}#suite-nav .s-upcoming span{padding:2px 6px;border:1px solid currentColor;border-radius:999px;font-size:10px}',
     '#suite-nav .s-tab.drag-target{outline:2px solid #38bdf8;outline-offset:-2px}',
     '@media(max-width:1280px){#suite-nav .s-hint{display:none}}',
+    '@media(max-width:1080px){#suite-nav .s-upcoming{display:none}}',
     '@media(max-width:920px){#suite-nav{gap:5px;padding:0 8px}#suite-nav .s-tab,#suite-nav .s-upd{padding:0 7px}#suite-nav .s-upd{margin-right:0}#suite-nav .s-brand{margin-right:0;padding-right:6px}}'
   ].join('\n');
   var style = document.createElement('style');
@@ -95,6 +96,7 @@
   var ICON_MYDESIGN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg>';
   var ICON_GEMINI = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2c1.5 6 4 8.5 10 10-6 1.5-8.5 4-10 10C10.5 16 8 13.5 2 12c6-1.5 8.5-4 10-10Z"/></svg>';
   var ICON_UPSCALER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 16l8-8m-6 0h6v6"/></svg>';
+  var ICON_HOODIE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 7c0-3 1.5-5 4-5s4 2 4 5l5 4-2 5-2-1v7H7v-7l-2 1-2-5 5-4Zm0 0 4 4 4-4"/></svg>';
   var LOGO = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/><path d="M13 7h8M3 17h8"/></svg>';
 
   var HIST_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>';
@@ -111,6 +113,7 @@
     '<button class="s-tab" data-target="pixelcut" title="Ctrl+1">' + ICON_PIXELCUT + 'Pixelcut Studio</button>' +
     '<button class="s-tab" data-target="mydesign" title="Ctrl+2">' + ICON_MYDESIGN + 'MyDesigns Studio</button>' +
     '<button class="s-tab" data-target="upscaler" title="Ctrl+3">' + ICON_UPSCALER + 'Upscaler Studio</button>' +
+    '<button class="s-tab" data-target="hoodie" title="Ctrl+4 · Admin only">' + ICON_HOODIE + 'Hoodie Studio</button>' +
     '<button class="s-tab s-upcoming" type="button" disabled>' + ICON_GEMINI + 'Gemini <span>Upcoming</span></button>' +
     '<div class="s-spacer"></div>' +
     '<button class="s-theme" type="button" aria-label="Night mode" aria-pressed="false" title="Switch Day / Night" disabled><span class="s-theme-icon" aria-hidden="true"></span><span class="s-theme-label">Day</span><span class="s-theme-track" aria-hidden="true"></span></button>' +
@@ -368,6 +371,7 @@
     const target = tab.dataset.target;
     if (target === active) tab.classList.add('active');
     tab.addEventListener('click', () => go(target));
+    if (target === 'hoodie') continue;
     let hover;
     let requested = false;
     const hasFiles = event => event.dataTransfer?.types.includes('Files');
@@ -427,5 +431,6 @@
     if (e.key === '1') { e.preventDefault(); go('pixelcut'); }
     else if (e.key === '2') { e.preventDefault(); go('mydesign'); }
     else if (e.key === '3') { e.preventDefault(); go('upscaler'); }
+    else if (e.key === '4') { e.preventDefault(); go('hoodie'); }
   });
 })();

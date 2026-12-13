@@ -23,6 +23,8 @@ const COOKIE_LIFETIME_S = 60 * 60 * 24 * 365;
 // Files that make up the suite. 'text' files are syntax-checked before being written.
 const SUITE_FILES = [
     ['apps/hub.js', 'text'], ['apps/suite-nav.js', 'text'],
+    ['apps/hoodie/main.js', 'text'], ['apps/hoodie/preload.js', 'text'], ['apps/hoodie/index.html', 'text'],
+    ['apps/hoodie/renderer.js', 'text'], ['apps/hoodie/studio.css', 'text'],
     ['apps/upscaler/main.js', 'text'], ['apps/upscaler/preload.js', 'text'],
     ['apps/upscaler/renderer.js', 'text'], ['apps/upscaler/index.html', 'text'],
     ['apps/upscaler/studio.css', 'text'],

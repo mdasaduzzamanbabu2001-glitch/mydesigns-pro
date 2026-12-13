@@ -1,0 +1,17 @@
+#tools { border: 0; padding: 0; margin: 0; min-width: 0; }
+.tone-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.tone-grid ul, #jobs { min-height: 64px; max-height: 180px; overflow: auto; margin: 0; padding: 12px 16px 12px 32px; font-size: 13px; overflow-wrap: anywhere; color: var(--muted); }
+.auth-copy { flex: 1; min-width: 180px; overflow-wrap: anywhere; }
+#unlock label, #settings label { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
+#settings, .run-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+#settings { flex: 1; }
+input[type=password], input[type=number] { color: inherit; background: var(--canvas); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: inherit; }
+input[type=number] { width: 75px; }
+input[type=checkbox], progress { accent-color: var(--blue); }
+.batch-body { padding: 14px; }
+#progress { width: 100%; }
+#progress-count { margin-left: auto; }
+#hoodie-status { min-height: 1.5em; margin: 12px 0 0; }
+#hoodie-status[data-error] { color: #fca5a5; }
+[data-theme=day] #hoodie-status[data-error] { color: #a82537; }
+@media (max-width: 720px) { .tone-grid { grid-template-columns: 1fr; } }
