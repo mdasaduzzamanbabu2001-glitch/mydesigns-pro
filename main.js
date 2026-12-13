@@ -6,7 +6,7 @@
  * them from the same GitHub repo, then starts the merged app. The same code keeps the suite
  * updated afterwards (checks the repo's package.json version). */
 'use strict';
-const { app, dialog, BrowserWindow, ipcMain, session, safeStorage } = require('electron');
+const { app, dialog, BrowserWindow, ipcMain, Menu, session, safeStorage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const https = require('https');
@@ -720,6 +720,7 @@ async function main() {
         trial = updateTrial();
     }
     await app.whenReady();
+    if (process.platform === 'win32') Menu.setApplicationMenu(null);
     await restoreVaults();
     try {
         await require('./apps/hub.js').start();
