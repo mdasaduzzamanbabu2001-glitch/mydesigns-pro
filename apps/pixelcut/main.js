@@ -1,3 +1,4 @@
+const { reportBatch } = require('../task-notifications');
 const { app, BrowserWindow, BrowserView, WebContentsView, ipcMain: __suiteRealIpc, nativeImage, shell, powerSaveBlocker, session, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -1831,6 +1832,7 @@ async function runBatchAutomation(event, incomingData, loadTransferFile) {
     stopRequested = false;
     let stopped = false;
     const filesArray = Array.isArray(incomingData) ? incomingData : (incomingData.files || [incomingData]);
+    let savedCount = 0;
     const customApiKey = (!Array.isArray(incomingData) && incomingData.apiKey) ? incomingData.apiKey : '';
 
     const sendStatus = (msg) => event.sender.send('status-update', msg);
@@ -2053,6 +2055,7 @@ async function runBatchAutomation(event, incomingData, loadTransferFile) {
 
                         sendProgress(98, `${fileLabel} ✂️ 5000x5000px (300 PPI • 2x Layer) Trim -> "${readyTitle}.png"...`, i, false);
                         const savedFileName = await processTransparentPng5000pxTrimAndSave(dlOutcome.filePath, readyTitle);
+                        savedCount++;
 
                         sendGalleryFiles();
                         sendProgress(100, `${fileLabel} ✅ Saved: ${savedFileName}`, i, true);
@@ -2088,6 +2091,7 @@ async function runBatchAutomation(event, incomingData, loadTransferFile) {
     }
 
     sendGalleryFiles();
+    reportBatch('Pixelcut Studio', savedCount, filesArray.length);
     sendStatus("✅ All images processed, 5000x5000px (300 PPI • 2x Layer) trimmed & saved with AI Titles!");
 }
 

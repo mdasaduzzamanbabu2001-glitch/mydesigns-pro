@@ -7,6 +7,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { createInterface } = require('node:readline');
+const { trackMockups } = require('../task-notifications');
 
 const directory = path.join(os.homedir(), '.protoolsuite-mockup');
 const python = path.join(directory, 'venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
@@ -164,6 +165,11 @@ ipcMain.handle('mockup:request', async (event, action, value) => {
     if (!readOnly) actionPending = true;
     try {
         const result = await operate(action, value, session);
+        if (action === 'generate') {
+            const jobWorker = worker;
+            trackMockups('Mockup Studio', result, () => callWorker(paths.progress),
+                () => Boolean(win && !win.isDestroyed() && jobWorker && worker === jobWorker));
+        }
         requireWindow(session);
         return result;
     } finally {

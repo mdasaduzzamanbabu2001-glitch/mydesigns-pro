@@ -1,3 +1,4 @@
+const { reportBatch } = require('../task-notifications');
 const { app, BrowserWindow, BrowserView, ipcMain: __suiteRealIpc, nativeImage, shell, powerSaveBlocker, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -1395,6 +1396,7 @@ async function runBatchAutomation(event, incomingData) {
     let stopped = false;
     initBrowserView();
     const filesArray = Array.isArray(incomingData) ? incomingData : (incomingData.files || [incomingData]);
+    let savedCount = 0;
     const customApiKey = (!Array.isArray(incomingData) && incomingData.apiKey) ? incomingData.apiKey : '';
     const toleranceVal = (!Array.isArray(incomingData) && incomingData.tolerance) ? Number(incomingData.tolerance) : 10;
 
@@ -1566,6 +1568,7 @@ async function runBatchAutomation(event, incomingData) {
 
                 sendProgress(96, `${fileLabel} Removing BG (Tol: ${toleranceVal}) & Saving 300 PPI -> "${readyTitle}.png"...`, i, false, `[${i + 1}/${filesArray.length}] ${readyTitle}`);
                 const savedPngName = await processSvgStandaloneInApp(svgSavePath, fileObj.data, readyTitle, toleranceVal);
+                savedCount++;
 
                 sendProgress(100, `${fileLabel} Saved: ${savedPngName}`, i, true, `Saved: ${savedPngName}`);
                 await wait(200);
@@ -1596,6 +1599,7 @@ async function runBatchAutomation(event, incomingData) {
         sendStatus("❌ Process stopped. Designs finished before stopping are already saved.");
         return;
     }
+    reportBatch('MyDesigns Studio', savedCount, filesArray.length);
     sendStatus("Completed: All batch designs vectorized, background removed, trimmed (300 PPI), and saved to Desktop > Final_Designs.");
 }
 

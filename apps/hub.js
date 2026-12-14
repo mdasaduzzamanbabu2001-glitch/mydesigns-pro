@@ -5,6 +5,7 @@
 const { app, clipboard, ipcMain } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { configureTheme } = require('./task-notifications');
 
 // ORDER MATTERS: MyDesigns reads the native Electron user-agent at load time,
 // Pixelcut overrides app.userAgentFallback globally -> load MyDesigns first.
@@ -37,6 +38,7 @@ function loadState() {
 const initialState = loadState();
 const validTheme = value => value === 'day' || value === 'night';
 let theme = validTheme(initialState.theme) ? initialState.theme : null;
+configureTheme(() => theme || 'night');
 
 function saveState() {
     const target = stateFile();

@@ -6,6 +6,7 @@ const { constants } = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { runLocalModel } = require('./local-model');
+const tasks = require('../task-notifications');
 
 const USER_STOP = Symbol('user stopped upscaling');
 const MAX_INPUT = 20 * 1024 * 1024;
@@ -117,6 +118,8 @@ async function upscale(event, request) {
         } catch (error) {
             saveIssue = error.message;
         }
+        tasks.show('Upscaler Studio', 'Image upscaled',
+            savedName ? '1 image saved' : 'Preview ready · Save the image from the Studio', !saveIssue);
         return { bytes, type, savedName, saveIssue };
     } catch (error) {
         if (job.signal.reason === USER_STOP) {
@@ -348,6 +351,7 @@ async function runBatch(event, { transferMode, scale, useCustom } = {}) {
         job.signal.throwIfAborted();
         if (pendingTransfer.length) send(pendingTransfer);
         status = failed ? (completed ? 'partial' : 'failed') : 'completed';
+        tasks.reportBatch('Upscaler Studio', completed, total);
         return { completed, failed, total, output, failureDetails, transferred, transferIssue };
     } catch (error) {
         if (job.signal.reason !== USER_STOP) throw error;
