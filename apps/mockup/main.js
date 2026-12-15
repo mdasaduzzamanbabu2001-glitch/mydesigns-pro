@@ -8,6 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { createInterface } = require('node:readline');
 const { trackMockups } = require('../task-notifications');
+const { importDesignBatch } = require('../import-design-batch');
 
 const directory = path.join(os.homedir(), '.protoolsuite-mockup');
 const python = path.join(directory, 'venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
@@ -101,6 +102,19 @@ async function upload(action, tone, session) {
     });
     requireWindow(session);
     if (result.canceled) return null;
+    if (!template) {
+        const state = await callWorker(paths.state);
+        requireWindow(session);
+        if (state.running) throw new Error('Wait for the current mockup batch to finish.');
+        await importDesignBatch({
+            files: result.filePaths,
+            destination: path.join(directory, 'data', 'designs', tone),
+            extensions: imageExtensions,
+            assertActive: () => requireWindow(session)
+        });
+        requireWindow(session);
+        return callWorker(paths.state);
+    }
     const limit = 100 * 1024 * 1024;
     const uploads = [];
     let size = 0;
@@ -109,13 +123,13 @@ async function upload(action, tone, session) {
         const chunks = [];
         for await (const chunk of createReadStream(filename)) {
             size += chunk.length;
-            if (size > limit) throw new Error('Select up to 100 MB at a time.');
+            if (size > limit) throw new Error('Choose a PSD template up to 100 MB.');
             chunks.push(chunk);
         }
-        uploads.push({ field: template ? 'file' : 'files', name: path.basename(filename), data: Buffer.concat(chunks).toString('base64') });
+        uploads.push({ field: 'file', name: path.basename(filename), data: Buffer.concat(chunks).toString('base64') });
     }
     requireWindow(session);
-    return callWorker(['POST', (template ? '/api/psd/' : '/api/designs/') + tone], { uploads });
+    return callWorker(['POST', '/api/psd/' + tone], { uploads });
 }
 
 async function operate(action, value, session) {
