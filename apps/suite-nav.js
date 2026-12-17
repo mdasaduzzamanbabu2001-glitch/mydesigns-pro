@@ -11,13 +11,13 @@
     'body{box-sizing:border-box!important;padding-top:var(--suite-header-h)!important}',
     'body.view-active{padding-top:calc(var(--suite-header-h) + 8px)!important}',
     '#suite-nav{position:fixed;top:0;left:0;right:0;height:var(--suite-nav-h);z-index:2147483000;display:flex;align-items:center;gap:8px;padding:0 14px;box-sizing:border-box;background:linear-gradient(180deg,#0b1220,#101b31);border-bottom:1px solid rgba(148,163,184,.2);font-family:Poppins,"Segoe UI",system-ui,sans-serif;user-select:none;-webkit-user-select:none}',
-    '#suite-hadith{position:fixed;top:var(--suite-nav-h);left:0;right:0;height:' + HADITH_H + 'px;z-index:2147482999;box-sizing:border-box;display:grid;align-content:center;gap:1px;padding:3px 14px;text-align:center;background:#122137;color:#e6f2ff;border-bottom:1px solid #2b4967;font:13px/1.25 "Segoe UI","Nirmala UI",system-ui,sans-serif}',
-    '#suite-hadith [lang="bn"]{font-weight:650}',
-    '#suite-hadith [lang="en"]{color:#bdd4eb;font-size:12px}',
-    '#suite-hadith cite{color:#83c9ef;font-size:11px;font-style:normal}',
-    ':root[data-theme="day"] #suite-hadith{background:#eef7ff;color:#173653;border-bottom-color:#c4d9eb}',
-    ':root[data-theme="day"] #suite-hadith [lang="en"]{color:#365876}',
-    ':root[data-theme="day"] #suite-hadith cite{color:#06618e}',
+    '#suite-hadith{position:fixed;top:var(--suite-nav-h);left:0;right:0;height:' + HADITH_H + 'px;z-index:2147482999;box-sizing:border-box;display:grid;justify-items:center;align-content:center;gap:3px;padding:4px 18px;text-align:center;background:transparent;color:#e3effb;font:13px/1.35 "Segoe UI","Nirmala UI",system-ui,sans-serif}',
+    '#suite-hadith .hadith-quote{font-weight:600}',
+    '#suite-hadith .hadith-caption{font-size:11px;color:#acbfd3}',
+    '#suite-hadith cite{color:#88c5e7;font-style:normal;white-space:nowrap}',
+    ':root[data-theme="day"] #suite-hadith{color:#203f60}',
+    ':root[data-theme="day"] #suite-hadith .hadith-caption{color:#425d78}',
+    ':root[data-theme="day"] #suite-hadith cite{color:#23658e}',
     '#suite-nav .s-brand{display:flex;align-items:center;gap:9px;padding-right:14px;margin-right:6px;border-right:1px solid rgba(148,163,184,.22)}',
     '#suite-nav .s-logo{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,#3390ec,#6366f1 60%,#38bdf8);box-shadow:0 4px 12px rgba(51,144,236,.35)}',
     '#suite-nav .s-name{font-weight:700;font-size:13.5px;color:#e8eefb;letter-spacing:.2px}',
@@ -134,9 +134,9 @@
   hadith.id = 'suite-hadith';
   hadith.setAttribute('aria-label', 'Prayer reminder');
   hadith.innerHTML =
-    '<div lang="bn">নিশ্চয়ই, কিয়ামতের দিন সর্বপ্রথম নামাজের হিসাব নেওয়া হবে।</div>' +
-    '<div lang="en">On the Day of Judgment, prayer will be the first deed we are held to account for.</div>' +
-    '<cite><span lang="bn">সুনান আবু দাউদ ৮৬৪</span> · <span lang="en">Sunan Abi Dawud 864</span></cite>';
+    '<div class="hadith-quote" lang="bn">নিশ্চয়ই, কিয়ামতের দিন সর্বপ্রথম নামাজের হিসাব নেওয়া হবে।</div>' +
+    '<div class="hadith-caption"><span lang="en">On the Day of Judgment, prayer will be the first deed we are held to account for.</span>' +
+    ' <span aria-hidden="true">·</span> <cite lang="bn" title="Sunan Abi Dawud 864">সুনান আবু দাউদ ৮৬৪</cite></div>';
   nav.after(hadith);
 
   var themeButton = nav.querySelector('.s-theme');
