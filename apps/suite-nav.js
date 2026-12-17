@@ -91,9 +91,16 @@
     '#suite-nav .s-hint{font-size:11px;color:#64748b}',
     '#suite-nav .s-upcoming{opacity:.75;cursor:default;white-space:nowrap}#suite-nav .s-upcoming span{padding:2px 6px;border:1px solid currentColor;border-radius:999px;font-size:10px}',
     '#suite-nav .s-tab.drag-target{outline:2px solid #38bdf8;outline-offset:-2px}',
-    '@media(max-width:1500px){#suite-nav .s-hint{display:none}}',
-    '@media(max-width:1450px){#suite-nav .s-upcoming{display:none}}',
-    '@media(max-width:920px){#suite-nav{gap:5px;padding:0 8px}#suite-nav .s-tab,#suite-nav .s-upd{padding:0 7px}#suite-nav .s-upd{margin-right:0}#suite-nav .s-brand{margin-right:0;padding-right:6px}#suite-nav .s-tab svg{width:12px;height:12px}#suite-nav .s-tab{gap:4px;padding:0 5px}#suite-upd-btn{font-size:0!important;gap:0!important}#suite-nav .s-upd{font-size:10px}#suite-nav .s-tab{font-size:11px}}'
+    '#suite-nav .s-brand,#suite-nav .s-logo,#suite-nav .s-theme,#suite-nav .s-upd{flex-shrink:0}',
+    '#suite-nav .s-name,#suite-nav .s-tab,#suite-nav .s-upd{white-space:nowrap}',
+    '#suite-nav .s-tabs{display:flex;gap:8px;align-items:center}',
+    '#suite-nav .s-studio-picker{display:none}',
+    '#suite-nav .s-studio-picker:focus-visible,#suite-nav .s-tab:focus-visible{outline:2px solid #38bdf8;outline-offset:2px}',
+    '@media(max-width:1700px){#suite-nav .s-hint,#suite-nav .s-upcoming{display:none}}',
+    '@media(max-width:1440px){#suite-nav .s-studio-picker{display:inline-flex;align-items:center;gap:8px;min-width:0;height:32px;padding:0 10px;border:1px solid #435674;border-radius:9px;background:#20324e;color:#eaf4ff;font:600 12px Poppins,"Segoe UI",system-ui,sans-serif;cursor:pointer}#suite-nav .s-studio-picker span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#suite-nav .s-studio-picker svg{width:15px;height:15px;flex:none}#suite-nav .s-tabs{display:none;position:absolute;top:calc(100% + 4px);left:12px;width:min(245px,calc(100vw - 24px));max-height:calc(100vh - 56px);overflow:auto;flex-direction:column;align-items:stretch;gap:3px;padding:6px;box-sizing:border-box;border:1px solid #405775;border-radius:12px;background:#152339;box-shadow:0 12px 26px #0005}#suite-nav .s-tabs[data-open]{display:flex}#suite-nav .s-tabs .s-tab{justify-content:flex-start}#suite-nav .s-upd{margin-right:0}}',
+    ':root[data-theme="day"] #suite-nav .s-studio-picker{color:#183e63;background:#e7f2fe;border-color:#adc8e3}',
+    ':root[data-theme="day"] #suite-nav .s-tabs[data-open]{background:#f7fbff;border-color:#adc8e3}',
+    '@media(max-width:620px){#suite-nav{gap:5px;padding:0 8px}#suite-nav .s-brand{margin:0;padding:0;border:0}#suite-nav .s-namebox,#suite-nav .s-theme-label,#suite-nav .s-theme-track,#suite-nav .s-action-label{display:none}#suite-nav .s-upd,#suite-nav .s-theme{padding:0;width:30px;justify-content:center}#suite-hadith .hadith-caption{font-size:10px}}'
   ].join('\n');
   var style = document.createElement('style');
   style.id = 'suite-nav-style';
@@ -119,6 +126,8 @@
   nav.id = 'suite-nav';
   nav.innerHTML =
     '<div class="s-brand"><span class="s-logo">' + LOGO + '</span><span class="s-namebox"><span class="s-name">Pro Tool <b>Suite</b></span><span class="s-ver" id="suite-ver"></span></span></div>' +
+    '<button class="s-studio-picker" type="button" aria-expanded="false" aria-controls="suite-studio-tabs" aria-label="Choose studio"><span>Studios</span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></button>' +
+    '<div class="s-tabs" id="suite-studio-tabs" role="group" aria-label="Studios">' +
     '<button class="s-tab" data-target="pixelcut" title="Ctrl+1">' + ICON_PIXELCUT + 'Pixelcut Studio</button>' +
     '<button class="s-tab" data-target="mydesign" title="Ctrl+2">' + ICON_MYDESIGN + 'MyDesigns Studio</button>' +
     '<button class="s-tab" data-target="upscaler" title="Ctrl+3">' + ICON_UPSCALER + 'Upscaler Studio</button>' +
@@ -126,10 +135,10 @@
     '<button class="s-tab" data-target="mockup" title="Ctrl+5">' + ICON_INSTAGRAM + 'Insta Mockup</button>' +
     '<button class="s-tab" data-target="story" title="Ctrl+6">' + ICON_INSTAGRAM + 'Story Mockup</button>' +
     '<button class="s-tab s-upcoming" type="button" disabled>' + ICON_GEMINI + 'Gemini <span>Upcoming</span></button>' +
-    '<div class="s-spacer"></div>' +
+    '</div><div class="s-spacer"></div>' +
     '<button class="s-theme" type="button" aria-label="Night mode" aria-pressed="false" title="Switch Day / Night" disabled><span class="s-theme-icon" aria-hidden="true"></span><span class="s-theme-label">Day</span><span class="s-theme-track" aria-hidden="true"></span></button>' +
-    '<button class="s-upd s-check" id="checkUpdateBtn" type="button" title="Check for updates">' + UPDATE_ICON + '<span>Update</span></button>' +
-    '<button class="s-upd" id="suite-upd-btn" title="Update History">' + HIST_ICON + 'Update History</button><div class="s-hint">Ctrl+1 Pixelcut &middot; Ctrl+2 MyDesigns &middot; Ctrl+3 Upscaler</div>';
+    '<button class="s-upd s-check" id="checkUpdateBtn" type="button" title="Check for updates" aria-label="Check for updates">' + UPDATE_ICON + '<span class="s-action-label">Update</span></button>' +
+    '<button class="s-upd" id="suite-upd-btn" title="Update History" aria-label="Update History">' + HIST_ICON + '<span class="s-action-label">Update History</span></button><div class="s-hint">Ctrl+1 Pixelcut &middot; Ctrl+2 MyDesigns &middot; Ctrl+3 Upscaler</div>';
   document.body.insertBefore(nav, document.body.firstChild);
 
   var hadith = document.createElement('aside');
@@ -386,11 +395,45 @@
     deliverClipboard({ files, fromStudioDrop: true });
   });
 
+  const picker = nav.querySelector('.s-studio-picker');
+  const studioTabs = nav.querySelector('#suite-studio-tabs');
+  const compactLayout = matchMedia('(max-width: 1440px)');
+  function setStudioPicker(open) {
+    studioTabs.toggleAttribute('data-open', open);
+    picker.setAttribute('aria-expanded', String(open));
+  }
+  picker.addEventListener('dragover', event => {
+    if (event.dataTransfer?.types.includes('Files')) setStudioPicker(true);
+  });
+  picker.addEventListener('click', () => setStudioPicker(!studioTabs.hasAttribute('data-open')));
+  document.addEventListener('pointerdown', event => {
+    if (!nav.contains(event.target)) setStudioPicker(false);
+  });
+  compactLayout.addEventListener('change', () => setStudioPicker(false));
+  nav.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && studioTabs.hasAttribute('data-open')) {
+      setStudioPicker(false);
+      picker.focus();
+      event.stopPropagation();
+    }
+  });
+
   const tabs = nav.querySelectorAll('.s-tab[data-target]');
   for (const tab of tabs) {
     const target = tab.dataset.target;
-    if (target === active) tab.classList.add('active');
-    tab.addEventListener('click', () => go(target));
+    if (target === active) {
+      tab.classList.add('active');
+      tab.setAttribute('aria-current', 'page');
+      picker.querySelector('span').textContent = tab.textContent.trim();
+      picker.setAttribute('aria-label', 'Choose studio. Current studio: ' + tab.textContent.trim());
+    }
+    tab.addEventListener('click', () => {
+      if (studioTabs.hasAttribute('data-open')) {
+        setStudioPicker(false);
+        picker.focus();
+      }
+      go(target);
+    });
     if (['hoodie', 'mockup', 'story'].includes(target)) continue;
     let hover;
     let requested = false;
