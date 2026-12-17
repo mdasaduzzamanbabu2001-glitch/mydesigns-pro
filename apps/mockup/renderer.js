@@ -29,7 +29,7 @@ function controls() {
     tools.querySelector('[data-action="stop"]').hidden = !running;
 }
 
-function showState(data) {
+function showState(data, refreshPreviews = false) {
     running = data.running;
     byId('quality').value = data.quality;
     byId('trim').checked = data.trim;
@@ -38,7 +38,7 @@ function showState(data) {
         const tone = card.dataset.tone;
         card.querySelector('[data-variant]').value = data.choice[tone];
         const names = data[tone];
-        items(card.querySelector('ul'), names.length ? names : ['No designs selected']);
+        renderMockupPreviews(card.querySelector('ul'), names, card.dataset.tone, request, refreshPreviews);
     }
     controls();
 }
@@ -60,9 +60,9 @@ async function poll() {
     }), 500);
 }
 
-async function refresh() {
+async function refresh(refreshPreviews = false) {
     const [data, templates] = await Promise.all([request('state'), request('templates')]);
-    showState(data);
+    showState(data, refreshPreviews);
     for (const template of templates) {
         tools.querySelector('[data-template="' + template.slot + '"] .template-info').textContent = template.msg;
     }
@@ -100,8 +100,8 @@ async function perform(action, value) {
     controls();
     message('');
     try {
-        await request(action, value);
-        await refresh();
+        const result = await request(action, value);
+        await refresh(action === 'designs' && Boolean(result));
     } catch (error) {
         message(error.message, true);
     } finally {

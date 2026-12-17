@@ -22,6 +22,7 @@ const COOKIE_LIFETIME_S = 60 * 60 * 24 * 365;
 
 // Files that make up the suite. 'text' files are syntax-checked before being written.
 const SUITE_FILES = [
+    ['apps/mockup-thumbnail.js', 'text'], ['apps/mockup-preview.js', 'text'], ['apps/mockup-preview.css', 'text'],
     ['apps/task-notifications.js', 'text'], ['apps/import-design-batch.js', 'text'],
     ['apps/hub.js', 'text'], ['apps/suite-nav.js', 'text'],
     ['apps/hoodie/main.js', 'text'], ['apps/hoodie/preload.js', 'text'], ['apps/hoodie/index.html', 'text'],

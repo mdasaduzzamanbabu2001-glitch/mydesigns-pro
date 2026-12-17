@@ -1,0 +1,37 @@
+.tone-grid ul.design-previews {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
+    align-content: start;
+    gap: 8px;
+    padding: 10px;
+    list-style: none;
+}
+.design-previews li {
+    display: grid;
+    min-width: 0;
+    gap: 4px;
+}
+.design-previews li > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11px;
+}
+.design-thumb {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1;
+    overflow: hidden;
+    border-radius: 7px;
+    border: 1px solid var(--line);
+    background: var(--canvas);
+}
+.design-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+[data-tone="white"] .design-thumb { background: #f5f7fa; }
+[data-tone="black"] .design-thumb { background: #111722; }
+[data-tone="grey"] .design-thumb { background: #8993a2; }
+#tools .stop-button svg { fill: currentColor; stroke: none; }

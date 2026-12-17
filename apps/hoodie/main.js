@@ -8,6 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { createInterface } = require('node:readline');
 const { trackMockups } = require('../task-notifications');
+const { mockupThumbnail } = require('../mockup-thumbnail');
 const { importDesignBatch, startDesignBatch } = require('../import-design-batch');
 
 const directory = path.join(os.homedir(), '.protoolsuite-hoodie-admin');
@@ -166,6 +167,7 @@ ipcMain.handle('hoodie:request', async (event, action, value) => {
     if (!win || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame) {
         throw new Error('Invalid FB Hoodie Studio window.');
     }
+    if (action === 'thumbnail') return mockupThumbnail(designs, ['white', 'black', 'grey'], imageExtensions, value);
     if (action === 'engineStatus') return { ready: await engineReady() };
     const session = generation;
     if (!worker && !await engineReady()) throw new Error('Run SETUP-HOODIE.bat to install the engine.');
