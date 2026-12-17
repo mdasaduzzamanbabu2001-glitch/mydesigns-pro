@@ -9,7 +9,34 @@ const { pipeline } = require('node:stream/promises');
 const LIMIT = 700 * 1024 * 1024;
 const limitError = () => new Error('Select up to 700 MB of designs at a time.');
 
-async function importDesignBatch({ files, destination, extensions, assertActive }) {
+const batchMarker = designs => path.join(designs, '.batch-generated');
+
+async function startDesignBatch(designs, generate) {
+    await fs.mkdir(designs, { recursive: true });
+    const marker = batchMarker(designs);
+    let created = false;
+    try {
+        await fs.writeFile(marker, '', { flag: 'wx' });
+        created = true;
+    } catch (error) {
+        if (error.code !== 'EEXIST') throw error;
+    }
+    try {
+        const result = await generate();
+        if (!result?.ok && created) await fs.rm(marker, { force: true });
+        return result;
+    } catch (error) {
+        if (created) await fs.rm(marker, { force: true }).catch(() => {});
+        throw error;
+    }
+}
+
+async function importDesignBatch({ files, designs, tone, extensions, assertActive }) {
+    const replaceBatch = await fs.stat(batchMarker(designs)).then(() => true, error => {
+        if (error.code === 'ENOENT') return false;
+        throw error;
+    });
+    const destination = replaceBatch ? designs : path.join(designs, tone);
     const selected = files.filter(file => extensions.includes(path.extname(file).slice(1).toLowerCase()));
     if (!selected.length) throw new Error('Choose at least one supported design image.');
     let expectedBytes = 0;
@@ -29,7 +56,8 @@ async function importDesignBatch({ files, destination, extensions, assertActive 
     let keepBackup = false;
     let bytes = 0;
     try {
-        await fs.mkdir(incoming);
+        const incomingTone = replaceBatch ? path.join(incoming, tone) : incoming;
+        await fs.mkdir(incomingTone, { recursive: true });
         for (const file of selected) {
             assertActive();
             const name = path.basename(file).replace(/[\\/:*?"<>|]+/g, '_').trim().replace(/^\.+|\.+$/g, '');
@@ -41,7 +69,7 @@ async function importDesignBatch({ files, destination, extensions, assertActive 
                     else done(null, chunk);
                 }
             });
-            await pipeline(createReadStream(file), countBytes, createWriteStream(path.join(incoming, name)));
+            await pipeline(createReadStream(file), countBytes, createWriteStream(path.join(incomingTone, name)));
         }
         assertActive();
         let hadPrevious = false;
@@ -68,4 +96,4 @@ async function importDesignBatch({ files, destination, extensions, assertActive 
     }
 }
 
-module.exports = { importDesignBatch };
+module.exports = { importDesignBatch, startDesignBatch };

@@ -1,0 +1,115 @@
+'use strict';
+
+const byId = id => document.getElementById(id);
+const tools = byId('tools');
+const note = byId('setup-note');
+const status = byId('hoodie-status');
+const request = (action, value) => window.api.story(action, value);
+let ready = false;
+let running = false;
+let pending = false;
+let timer;
+
+function message(text, error = false) {
+    status.textContent = text;
+    status.toggleAttribute('data-error', error);
+}
+
+function items(list, values) {
+    list.replaceChildren(...values.map(value => {
+        const row = document.createElement('li');
+        row.textContent = value;
+        return row;
+    }));
+}
+
+function controls() {
+    tools.disabled = !ready || pending;
+    for (const input of tools.querySelectorAll('[data-edit]')) input.disabled = running;
+    tools.querySelector('[data-action="stop"]').hidden = !running;
+}
+
+function showState(data) {
+    running = data.running;
+    byId('quality').value = data.quality;
+    byId('trim').checked = data.trim;
+    byId('output-path').textContent = data.output_dir || 'Choose where to save the JPG mockups.';
+    for (const card of tools.querySelectorAll('[data-tone]')) {
+        const names = data[card.dataset.tone];
+        items(card.querySelector('ul'), names.length ? names : ['No designs selected']);
+    }
+    controls();
+}
+
+async function poll() {
+    clearTimeout(timer);
+    const data = await request('progress');
+    running = data.running;
+    byId('progress-panel').hidden = !running && !data.total && !data.summary;
+    byId('progress-count').textContent = data.done + ' / ' + data.total;
+    const meter = byId('progress');
+    meter.max = Math.max(data.total, 1);
+    meter.value = data.done;
+    byId('summary').textContent = data.summary || data.current;
+    items(byId('jobs'), data.items.map(item => item.name + ' · ' + item.status + (item.message ? ' · ' + item.message : '')));
+    controls();
+    if (running) timer = setTimeout(() => poll().catch(error => {
+        message(error.message, true);
+    }), 500);
+}
+
+async function refresh() {
+    const [data, templates] = await Promise.all([request('state'), request('templates')]);
+    showState(data);
+    byId('template-info').textContent = templates[0].msg;
+    await poll();
+}
+
+async function checkEngine() {
+    if (pending) return;
+    pending = true;
+    controls();
+    try {
+        const engine = await request('engineStatus');
+        ready = engine.ready;
+        note.textContent = 'Run SETUP-STORY.bat to install the Story engine on this PC.';
+        byId('setup-panel').hidden = ready;
+        byId('check-engine').hidden = ready;
+        if (ready) await refresh();
+    } catch (error) {
+        note.textContent = error.message;
+        byId('check-engine').hidden = false;
+    } finally {
+        pending = false;
+        controls();
+    }
+}
+
+for (const list of tools.querySelectorAll('[data-tone] ul')) items(list, ['No designs selected']);
+byId('check-engine').addEventListener('click', checkEngine);
+checkEngine();
+
+async function perform(action, value) {
+    if (!ready || pending) return;
+    if (action === 'reset' && !confirm('Clear the selected designs and finished batch history?')) return;
+    pending = true;
+    controls();
+    message('');
+    try {
+        await request(action, value);
+        await refresh();
+    } catch (error) {
+        message(error.message, true);
+    } finally {
+        pending = false;
+        controls();
+    }
+}
+
+for (const button of tools.querySelectorAll('[data-action]')) {
+    button.addEventListener('click', () => perform(button.dataset.action, button.dataset.value));
+}
+byId('settings').addEventListener('submit', event => {
+    event.preventDefault();
+    perform('settings', { quality: Number(byId('quality').value), trim: byId('trim').checked });
+});

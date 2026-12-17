@@ -8,9 +8,10 @@ const os = require('node:os');
 const path = require('node:path');
 const { createInterface } = require('node:readline');
 const { trackMockups } = require('../task-notifications');
-const { importDesignBatch } = require('../import-design-batch');
+const { importDesignBatch, startDesignBatch } = require('../import-design-batch');
 
 const directory = path.join(os.homedir(), '.protoolsuite-hoodie-admin');
+const designs = path.join(directory, 'data', 'designs');
 const python = path.join(directory, 'venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
 const script = path.join(directory, 'engine', 'worker.py');
 const paths = {
@@ -87,7 +88,7 @@ function callWorker([method, endpoint], { body, uploads } = {}) {
 }
 
 function requireWindow(session) {
-    if (session !== generation) throw new Error('Hoodie Studio was closed or reloaded.');
+    if (session !== generation) throw new Error('FB Hoodie Studio was closed or reloaded.');
 }
 
 async function upload(action, tone, session) {
@@ -105,7 +106,7 @@ async function upload(action, tone, session) {
         if (state.running) throw new Error('Wait for the current mockup batch to finish.');
         await importDesignBatch({
             files: result.filePaths,
-            destination: path.join(directory, 'data', 'designs', tone),
+            designs, tone,
             extensions: imageExtensions,
             assertActive: () => requireWindow(session)
         });
@@ -130,6 +131,10 @@ async function upload(action, tone, session) {
 }
 
 async function operate(action, value, session) {
+    if (action === 'generate') return startDesignBatch(designs, () => {
+        requireWindow(session);
+        return callWorker(paths.generate);
+    });
     if (action === 'designs' || action === 'template') return upload(action, value, session);
     if (action === 'output') {
         const result = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] });
@@ -159,7 +164,7 @@ async function operate(action, value, session) {
 
 ipcMain.handle('hoodie:request', async (event, action, value) => {
     if (!win || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame) {
-        throw new Error('Invalid Hoodie Studio window.');
+        throw new Error('Invalid FB Hoodie Studio window.');
     }
     if (action === 'engineStatus') return { ready: await engineReady() };
     const session = generation;
@@ -172,7 +177,7 @@ ipcMain.handle('hoodie:request', async (event, action, value) => {
         const result = await operate(action, value, session);
         if (action === 'generate') {
             const jobWorker = worker;
-            trackMockups('Hoodie Studio', result, () => callWorker(paths.progress),
+            trackMockups('FB Hoodie Studio', result, () => callWorker(paths.progress),
                 () => Boolean(win && !win.isDestroyed() && jobWorker && worker === jobWorker));
         }
         requireWindow(session);
@@ -197,14 +202,14 @@ function createWindow({ background = false } = {}) {
     if (!background) win.once('ready-to-show', () => win?.show());
     win.once('closed', () => { win = null; cleanup(); });
     win.loadFile(path.join(__dirname, 'index.html')).catch(error => {
-        console.error('Hoodie Studio failed to load:', error.message);
+        console.error('FB Hoodie Studio failed to load:', error.message);
         win?.destroy();
     });
 }
 
 function cleanup() {
     generation++;
-    stopWorker(new Error('Hoodie Studio closed.'));
+    stopWorker(new Error('FB Hoodie Studio closed.'));
 }
 
 module.exports = { createWindow, getWindow: () => win, cleanup };

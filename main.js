@@ -28,6 +28,8 @@ const SUITE_FILES = [
     ['apps/hoodie/renderer.js', 'text'], ['apps/hoodie/studio.css', 'text'],
     ['apps/mockup/main.js', 'text'], ['apps/mockup/preload.js', 'text'], ['apps/mockup/index.html', 'text'],
     ['apps/mockup/renderer.js', 'text'], ['apps/mockup/studio.css', 'text'],
+    ['apps/story/main.js', 'text'], ['apps/story/preload.js', 'text'], ['apps/story/index.html', 'text'],
+    ['apps/story/renderer.js', 'text'], ['apps/story/studio.css', 'text'],
     ['apps/upscaler/main.js', 'text'], ['apps/upscaler/preload.js', 'text'],
     ['apps/upscaler/renderer.js', 'text'], ['apps/upscaler/index.html', 'text'],
     ['apps/upscaler/studio.css', 'text'],
