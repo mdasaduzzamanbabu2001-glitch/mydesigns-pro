@@ -47,7 +47,7 @@ let viewPreloadTimer = null;
 // ==========================================================
 // [SUITE] Pro Tool Suite integration (additions only, no logic changed)
 // ==========================================================
-const SUITE_NAV_H = 46;            // height of shared top nav bar (see ../suite-nav.js)
+const SUITE_NAV_H = 100;           // combined navigation and hadith banner height
 const SUITE_OTA_DISABLED = true;   // standalone GitHub self-update would overwrite the merged files
 // Both sections use the same IPC channel names -> react only to messages from THIS section's window
 const ipcMain = {

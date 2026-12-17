@@ -3,13 +3,21 @@
   'use strict';
   var script = document.currentScript;
   var active = (script && script.getAttribute('data-section')) || 'pixelcut';
-  var NAV_H = 46; // keep in sync with SUITE_NAV_H in apps/*/main.js
+  var NAV_H = 46;
+  var HADITH_H = 54; // Keep the combined header height in sync with the embedded Studio web views.
 
   var css = [
-    ':root{--suite-nav-h:' + NAV_H + 'px}',
-    'body{box-sizing:border-box!important;padding-top:var(--suite-nav-h)!important}',
-    'body.view-active{padding-top:calc(var(--suite-nav-h) + 8px)!important}',
+    ':root{--suite-nav-h:' + NAV_H + 'px;--suite-header-h:' + (NAV_H + HADITH_H) + 'px}',
+    'body{box-sizing:border-box!important;padding-top:var(--suite-header-h)!important}',
+    'body.view-active{padding-top:calc(var(--suite-header-h) + 8px)!important}',
     '#suite-nav{position:fixed;top:0;left:0;right:0;height:var(--suite-nav-h);z-index:2147483000;display:flex;align-items:center;gap:8px;padding:0 14px;box-sizing:border-box;background:linear-gradient(180deg,#0b1220,#101b31);border-bottom:1px solid rgba(148,163,184,.2);font-family:Poppins,"Segoe UI",system-ui,sans-serif;user-select:none;-webkit-user-select:none}',
+    '#suite-hadith{position:fixed;top:var(--suite-nav-h);left:0;right:0;height:' + HADITH_H + 'px;z-index:2147482999;box-sizing:border-box;display:grid;align-content:center;gap:1px;padding:3px 14px;text-align:center;background:#122137;color:#e6f2ff;border-bottom:1px solid #2b4967;font:13px/1.25 "Segoe UI","Nirmala UI",system-ui,sans-serif}',
+    '#suite-hadith [lang="bn"]{font-weight:650}',
+    '#suite-hadith [lang="en"]{color:#bdd4eb;font-size:12px}',
+    '#suite-hadith cite{color:#83c9ef;font-size:11px;font-style:normal}',
+    ':root[data-theme="day"] #suite-hadith{background:#eef7ff;color:#173653;border-bottom-color:#c4d9eb}',
+    ':root[data-theme="day"] #suite-hadith [lang="en"]{color:#365876}',
+    ':root[data-theme="day"] #suite-hadith cite{color:#06618e}',
     '#suite-nav .s-brand{display:flex;align-items:center;gap:9px;padding-right:14px;margin-right:6px;border-right:1px solid rgba(148,163,184,.22)}',
     '#suite-nav .s-logo{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,#3390ec,#6366f1 60%,#38bdf8);box-shadow:0 4px 12px rgba(51,144,236,.35)}',
     '#suite-nav .s-name{font-weight:700;font-size:13.5px;color:#e8eefb;letter-spacing:.2px}',
@@ -47,7 +55,7 @@
     ':root[data-theme="day"] #suite-nav .s-upd,:root[data-theme="day"] #suite-nav .s-theme{background:#f8fbff;border-color:#bfd2e7;color:#284766}',
     ':root[data-theme="day"] #suite-nav .s-check.update-ready{background:#daf3e8;border-color:#77be9e;color:#176349}',
     ':root[data-theme="day"] #suite-nav .s-upd:hover,:root[data-theme="day"] #suite-nav .s-theme:hover:enabled{background:#e4f1fc;border-color:#7bafdb}',
-    '#suite-uph{position:fixed;left:0;right:0;bottom:0;top:var(--suite-nav-h);z-index:2147482000;display:none;align-items:center;justify-content:center;background:rgba(15,23,42,.55);backdrop-filter:blur(5px);font-family:Poppins,"Segoe UI",system-ui,sans-serif}',
+    '#suite-uph{position:fixed;left:0;right:0;bottom:0;top:var(--suite-header-h);z-index:2147482000;display:none;align-items:center;justify-content:center;background:rgba(15,23,42,.55);backdrop-filter:blur(5px);font-family:Poppins,"Segoe UI",system-ui,sans-serif}',
     '#suite-uph.open{display:flex}',
     '#suite-uph .uph-card{width:min(560px,92vw);max-height:78vh;display:flex;flex-direction:column;border-radius:18px;background:#fff;color:#0f172a;border:1px solid #dbe5f3;box-shadow:0 24px 60px rgba(15,23,42,.35);overflow:hidden}',
     '#suite-uph.dark .uph-card{background:#111a2b;color:#e8eefb;border-color:rgba(148,163,184,.2)}',
@@ -121,6 +129,15 @@
     '<button class="s-upd s-check" id="checkUpdateBtn" type="button" title="Check for updates">' + UPDATE_ICON + '<span>Update</span></button>' +
     '<button class="s-upd" id="suite-upd-btn" title="Update History">' + HIST_ICON + 'Update History</button><div class="s-hint">Ctrl+1 Pixelcut &middot; Ctrl+2 MyDesigns &middot; Ctrl+3 Upscaler</div>';
   document.body.insertBefore(nav, document.body.firstChild);
+
+  var hadith = document.createElement('aside');
+  hadith.id = 'suite-hadith';
+  hadith.setAttribute('aria-label', 'Prayer reminder');
+  hadith.innerHTML =
+    '<div lang="bn">নিশ্চয়ই, কিয়ামতের দিন সর্বপ্রথম নামাজের হিসাব নেওয়া হবে।</div>' +
+    '<div lang="en">On the Day of Judgment, prayer will be the first deed we are held to account for.</div>' +
+    '<cite><span lang="bn">সুনান আবু দাউদ ৮৬৪</span> · <span lang="en">Sunan Abi Dawud 864</span></cite>';
+  nav.after(hadith);
 
   var themeButton = nav.querySelector('.s-theme');
   var themeIcon = themeButton.querySelector('.s-theme-icon');
