@@ -8,7 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { createInterface } = require('node:readline');
 const { trackMockups } = require('../task-notifications');
-const { mockupThumbnail } = require('../mockup-thumbnail');
+const { mockupThumbnail, removeMockupDesign } = require('../mockup-thumbnail');
 const { importDesignBatch, startDesignBatch } = require('../import-design-batch');
 
 const directory = path.join(os.homedir(), '.protoolsuite-mockup');
@@ -135,6 +135,13 @@ async function upload(action, tone, session) {
 }
 
 async function operate(action, value, session) {
+    if (action === 'removeDesign') {
+        const state = await callWorker(paths.state);
+        requireWindow(session);
+        if (state.running) throw new Error('Wait for the current mockup batch to finish.');
+        await removeMockupDesign(designs, tones, imageExtensions, value);
+        return callWorker(paths.state);
+    }
     if (action === 'generate') return startDesignBatch(designs, () => {
         requireWindow(session);
         return callWorker(paths.generate);
@@ -177,6 +184,7 @@ ipcMain.handle('mockup:request', async (event, action, value) => {
         throw new Error('Invalid Insta Mockup window.');
     }
     if (action === 'thumbnail') return mockupThumbnail(designs, tones, imageExtensions, value);
+    if (action === 'preview') return mockupThumbnail(designs, tones, imageExtensions, value, 1200);
     if (action === 'engineStatus') return { ready: await engineReady() };
     const session = generation;
     if (!worker && !await engineReady()) throw new Error('Run SETUP-MOCKUP.bat to install the engine.');

@@ -50,6 +50,6 @@
     "electron": "^30.0.0",
     "electron-builder": "^26.18.0"
   },
-  "updateNotes": "Adds design thumbnails and MyDesigns-style action icons to the three mockup studios.",
+  "updateNotes": "Adds larger image previews and individual design removal to all three mockup studios.",
   "updateRepoUrl": "https://raw.githubusercontent.com/mdasaduzzamanbabu2001-glitch/mydesigns-pro/main"
 }

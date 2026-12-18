@@ -38,7 +38,7 @@ function showState(data, refreshPreviews = false) {
         const tone = card.dataset.tone;
         card.querySelector('[data-variant]').value = data.choice[tone];
         const names = data[tone];
-        renderMockupPreviews(card.querySelector('ul'), names, card.dataset.tone, request, refreshPreviews);
+        renderMockupPreviews(card.querySelector('ul'), names, card.dataset.tone, request, removeDesign, refreshPreviews);
     }
     controls();
 }
@@ -92,6 +92,10 @@ async function checkEngine() {
 for (const list of tools.querySelectorAll('[data-tone] ul')) items(list, ['No designs selected']);
 byId('check-engine').addEventListener('click', checkEngine);
 checkEngine();
+
+function removeDesign(tone, name) {
+    return perform('removeDesign', { tone, name });
+}
 
 async function perform(action, value) {
     if (!ready || pending) return;

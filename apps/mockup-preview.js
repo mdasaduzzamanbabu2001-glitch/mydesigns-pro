@@ -35,7 +35,50 @@ const renderMockupPreviews = (() => {
         pump();
     });
 
-    return (list, names, tone, request, refresh = false) => {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'design-preview-dialog';
+    dialog.setAttribute('aria-labelledby', 'design-preview-title');
+    dialog.innerHTML = '<div class="design-preview-header"><h2 id="design-preview-title"></h2><button type="button" aria-label="Close preview" autofocus>×</button></div>' +
+        '<img alt="" hidden><p role="status"></p>';
+    document.body.append(dialog);
+    const heading = dialog.querySelector('h2');
+    const largeImage = dialog.querySelector('img');
+    const status = dialog.querySelector('p');
+    let previewRequest = 0;
+    dialog.querySelector('button').addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', event => {
+        if (event.target === dialog) dialog.close();
+    });
+    dialog.addEventListener('close', () => {
+        previewRequest++;
+        largeImage.removeAttribute('src');
+    });
+
+    async function openPreview(name, tone, request, image) {
+        const current = ++previewRequest;
+        heading.textContent = name;
+        largeImage.alt = name;
+        largeImage.hidden = image.hidden;
+        if (!image.hidden) largeImage.src = image.src;
+        status.hidden = false;
+        status.textContent = 'Loading preview…';
+        if (!dialog.open) dialog.showModal();
+        try {
+            const url = await request('preview', { tone, name });
+            if (!dialog.open || current !== previewRequest) return;
+            if (typeof url === 'string' && url.startsWith('data:image/')) {
+                largeImage.src = url;
+                largeImage.hidden = false;
+                status.hidden = true;
+            } else {
+                status.textContent = largeImage.hidden ? 'Preview unavailable for this design.' : 'Showing the thumbnail.';
+            }
+        } catch (_) {
+            if (dialog.open && current === previewRequest) status.textContent = 'Could not load the preview.';
+        }
+    }
+
+    return (list, names, tone, request, removeDesign, refresh = false) => {
         const key = JSON.stringify(names);
         if (!refresh && lists.get(list) === key) return;
         lists.set(list, key);
@@ -44,8 +87,10 @@ const renderMockupPreviews = (() => {
         const tiles = names.map(name => {
             const tile = document.createElement('li');
             tile.title = name;
-            const preview = document.createElement('div');
+            const preview = document.createElement('button');
+            preview.type = 'button';
             preview.className = 'design-thumb';
+            preview.setAttribute('aria-label', 'Preview ' + name);
             const image = document.createElement('img');
             image.alt = '';
             image.hidden = true;
@@ -53,7 +98,16 @@ const renderMockupPreviews = (() => {
             const caption = document.createElement('span');
             caption.textContent = name;
             preview.append(image);
-            tile.append(preview, caption);
+            preview.addEventListener('click', () => openPreview(name, tone, request, image));
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'design-remove';
+            remove.dataset.edit = '';
+            remove.textContent = '×';
+            remove.title = 'Remove from selection';
+            remove.setAttribute('aria-label', 'Remove ' + name + ' from selection');
+            remove.addEventListener('click', () => removeDesign(tone, name));
+            tile.append(preview, remove, caption);
             requests.set(tile, () => request('thumbnail', { tone, name }));
             return tile;
         });
