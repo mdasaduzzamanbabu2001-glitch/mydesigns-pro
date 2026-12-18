@@ -11,7 +11,9 @@
     'body{box-sizing:border-box!important;padding-top:var(--suite-header-h)!important}',
     'body.view-active{padding-top:calc(var(--suite-header-h) + 8px)!important}',
     '#suite-nav{position:fixed;top:0;left:0;right:0;height:var(--suite-nav-h);z-index:2147483000;display:flex;align-items:center;gap:8px;padding:0 14px;box-sizing:border-box;background:linear-gradient(180deg,#0b1220,#101b31);border-bottom:1px solid rgba(148,163,184,.2);font-family:Poppins,"Segoe UI",system-ui,sans-serif;user-select:none;-webkit-user-select:none}',
-    '#suite-hadith{position:fixed;top:var(--suite-nav-h);left:0;right:0;height:' + HADITH_H + 'px;z-index:2147482999;box-sizing:border-box;display:grid;justify-items:center;align-content:center;gap:3px;padding:4px 18px;text-align:center;background:transparent;color:#e3effb;font:13px/1.35 "Segoe UI","Nirmala UI",system-ui,sans-serif}',
+    '#suite-hadith{position:fixed;top:var(--suite-nav-h);left:0;right:0;height:' + HADITH_H + 'px;z-index:2147482999;box-sizing:border-box;display:grid;justify-items:center;align-content:start;padding:4px 8px;pointer-events:none;text-align:center;color:#e3effb;font:13px/1.35 "Segoe UI","Nirmala UI",system-ui,sans-serif}',
+    '#suite-hadith .hadith-glass{box-sizing:border-box;max-width:100%;padding:5px clamp(10px,2vw,24px);border:1px solid rgba(168,207,244,.22);border-radius:11px;background:rgba(15,29,48,.84);box-shadow:0 3px 10px rgba(0,0,0,.16);backdrop-filter:blur(14px) saturate(1.15)}',
+    ':root[data-theme="day"] #suite-hadith .hadith-glass{background:rgba(241,248,255,.88);border-color:rgba(100,147,186,.3);box-shadow:0 3px 10px rgba(36,80,120,.1)}',
     '#suite-hadith .hadith-quote{font-weight:600}',
     '#suite-hadith .hadith-caption{font-size:11px;color:#acbfd3}',
     '#suite-hadith cite{color:#88c5e7;font-style:normal;white-space:nowrap}',
@@ -26,7 +28,6 @@
     '#suite-nav .s-ver{font-size:10px;font-weight:600;color:#64748b;letter-spacing:.3px}',
     '#suite-nav .s-ver:empty{display:none}',
     '#suite-nav .s-tab{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 14px;border:1px solid transparent;border-radius:10px;background:transparent;color:#94a3b8;font:600 12.5px Poppins,"Segoe UI",system-ui,sans-serif;cursor:pointer;outline:none;transition:background .15s,color .15s,border-color .15s}',
-    '#suite-nav .s-tab:hover{background:rgba(148,163,184,.13);color:#e2e8f0}',
     '#suite-nav .s-tab.active{background:linear-gradient(135deg,rgba(51,144,236,.32),rgba(99,102,241,.26));border-color:rgba(125,211,252,.38);color:#fff;cursor:default}',
     '#suite-nav .s-tab svg{width:15px;height:15px;flex:none}',
     '#suite-nav .s-spacer{flex:1}',
@@ -50,7 +51,6 @@
     ':root[data-theme="day"] #suite-nav .s-name{color:#183253}',
     ':root[data-theme="day"] #suite-nav .s-name b{color:#075985}',
     ':root[data-theme="day"] #suite-nav .s-tab{color:#395475}',
-    ':root[data-theme="day"] #suite-nav .s-tab:hover{background:#e0eefb;color:#163554}',
     ':root[data-theme="day"] #suite-nav .s-tab.active{background:#d6eafd;border-color:#93bedf;color:#164a75}',
     ':root[data-theme="day"] #suite-nav .s-upd,:root[data-theme="day"] #suite-nav .s-theme{background:#f8fbff;border-color:#bfd2e7;color:#284766}',
     ':root[data-theme="day"] #suite-nav .s-check.update-ready{background:#daf3e8;border-color:#77be9e;color:#176349}',
@@ -100,6 +100,10 @@
     '@media(max-width:1440px){#suite-nav .s-studio-picker{display:inline-flex;align-items:center;gap:8px;min-width:0;height:32px;padding:0 10px;border:1px solid #435674;border-radius:9px;background:#20324e;color:#eaf4ff;font:600 12px Poppins,"Segoe UI",system-ui,sans-serif;cursor:pointer}#suite-nav .s-studio-picker span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#suite-nav .s-studio-picker svg{width:15px;height:15px;flex:none}#suite-nav .s-tabs{display:none;position:absolute;top:calc(100% + 4px);left:12px;width:min(245px,calc(100vw - 24px));max-height:calc(100vh - 56px);overflow:auto;flex-direction:column;align-items:stretch;gap:3px;padding:6px;box-sizing:border-box;border:1px solid #405775;border-radius:12px;background:#152339;box-shadow:0 12px 26px #0005}#suite-nav .s-tabs[data-open]{display:flex}#suite-nav .s-tabs .s-tab{justify-content:flex-start}#suite-nav .s-upd{margin-right:0}}',
     ':root[data-theme="day"] #suite-nav .s-studio-picker{color:#183e63;background:#e7f2fe;border-color:#adc8e3}',
     ':root[data-theme="day"] #suite-nav .s-tabs[data-open]{background:#f7fbff;border-color:#adc8e3}',
+    '#suite-nav .s-tab[data-target]:is(:hover,:focus-visible),#suite-nav .s-studio-picker:is(:hover,:focus-visible){background:rgba(56,151,238,.21);border-color:rgba(96,185,255,.53);color:#c5e8ff}',
+    '#suite-nav :is(.s-tab[data-target],.s-studio-picker):is(:hover,:focus-visible) svg{color:#65c7ff;stroke:currentColor}',
+    ':root[data-theme="day"] #suite-nav :is(.s-tab[data-target],.s-studio-picker):is(:hover,:focus-visible){background:#d9eeff;border-color:#82bdef;color:#174b7b}',
+    ':root[data-theme="day"] #suite-nav :is(.s-tab[data-target],.s-studio-picker):is(:hover,:focus-visible) svg{color:#096bb6}',
     '@media(max-width:620px){#suite-nav{gap:5px;padding:0 8px}#suite-nav .s-brand{margin:0;padding:0;border:0}#suite-nav .s-namebox,#suite-nav .s-theme-label,#suite-nav .s-theme-track,#suite-nav .s-action-label{display:none}#suite-nav .s-upd,#suite-nav .s-theme{padding:0;width:30px;justify-content:center}#suite-hadith .hadith-caption{font-size:10px}}'
   ].join('\n');
   var style = document.createElement('style');
@@ -144,10 +148,10 @@
   var hadith = document.createElement('aside');
   hadith.id = 'suite-hadith';
   hadith.setAttribute('aria-label', 'Prayer reminder');
-  hadith.innerHTML =
+  hadith.innerHTML = '<div class="hadith-glass">' +
     '<div class="hadith-quote" lang="bn">নিশ্চয়ই, কিয়ামতের দিন সর্বপ্রথম নামাজের হিসাব নেওয়া হবে।</div>' +
     '<div class="hadith-caption"><span lang="en">On the Day of Judgment, prayer will be the first deed we are held to account for.</span>' +
-    ' <span aria-hidden="true">·</span> <cite lang="bn" title="Sunan Abi Dawud 864">সুনান আবু দাউদ ৮৬৪</cite></div>';
+    ' <span aria-hidden="true">·</span> <cite lang="bn" title="Sunan Abi Dawud 864">সুনান আবু দাউদ ৮৬৪</cite></div></div>';
   nav.after(hadith);
 
   var themeButton = nav.querySelector('.s-theme');

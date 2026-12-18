@@ -57,10 +57,18 @@ function winOf(name) {
 
 function syncGeometry(from, to) {
     try {
-        if (from.isFullScreen()) { if (!to.isFullScreen()) to.setFullScreen(true); return; }
-        if (to.isFullScreen()) to.setFullScreen(false);
-        if (from.isMaximized()) { if (!to.isMaximized()) to.maximize(); }
-        else { if (to.isMaximized()) to.unmaximize(); to.setBounds(from.getBounds()); }
+        const fullscreen = from.isFullScreen();
+        if (fullscreen !== to.isFullScreen()) to.setFullScreen(fullscreen);
+        if (fullscreen) return;
+
+        // Set the hidden window's frame directly. Maximizing it would show it
+        // immediately and can trigger an extra native resize animation.
+        const bounds = from.getBounds();
+        const target = to.getBounds();
+        if (Object.keys(bounds).some(key => bounds[key] !== target[key])) {
+            if (to.isMaximized()) to.unmaximize();
+            to.setBounds(bounds, false);
+        }
     } catch (e) {}
 }
 
@@ -137,12 +145,12 @@ async function open(name) {
     if (request !== switchRequest || quitting || win.isDestroyed()) return;
 
     const previous = current && name !== current ? winOf(current) : null;
+    if (win.isMinimized()) win.restore();
     if (previous) syncGeometry(previous, win);
     else if (!current && name !== 'upscaler' && !win.isMaximized()) win.maximize();
     current = name;
-    if (win.isMinimized()) win.restore();
-    win.show();
-    win.focus();
+    if (win.isVisible()) win.focus();
+    else win.show();
     if (previous && !previous.isDestroyed()) {
         previous.hide();
         // Keep the existing background automation hooks active.
