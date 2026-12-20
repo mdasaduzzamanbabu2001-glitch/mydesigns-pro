@@ -111,17 +111,18 @@
   style.textContent = css;
   document.head.appendChild(style);
 
-  var ICON_PIXELCUT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>';
-  var ICON_MYDESIGN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg>';
+  var ICON_PIXELCUT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><g data-motion="scissor-top"><circle cx="6" cy="6" r="3"/><path d="m8.12 8.12 4 4m2.35 2.36L20 20"/></g><g data-motion="scissor-bottom"><circle cx="6" cy="18" r="3"/><path d="M20 4 8.12 15.88"/></g></svg>';
+  var ICON_MYDESIGN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><g data-motion="pen"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/></g></svg>';
   var ICON_GEMINI = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2c1.5 6 4 8.5 10 10-6 1.5-8.5 4-10 10C10.5 16 8 13.5 2 12c6-1.5 8.5-4 10-10Z"/></svg>';
-  var ICON_UPSCALER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 16l8-8m-6 0h6v6"/></svg>';
-  var ICON_FACEBOOK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 21v-8h3l.5-4H14V7c0-1 .4-2 2-2h2V2h-3c-3.5 0-5 2-5 5v2H7v4h3v8"/></svg>';
-  var ICON_INSTAGRAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17.5 6.5h.01"/></svg>';
+  var ICON_UPSCALER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path data-motion="expand" d="M8 16l8-8m-6 0h6v6"/></svg>';
+  var ICON_FACEBOOK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path data-motion="feed" d="M14 21v-8h3l.5-4H14V7c0-1 .4-2 2-2h2V2h-3c-3.5 0-5 2-5 5v2H7v4h3v8"/></svg>';
+  var ICON_INSTAGRAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><circle data-motion="shutter" cx="12" cy="12" r="4"/><path data-motion="flash" d="M17.5 6.5h.01"/></svg>';
+  var ICON_STORY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17.5 6.5h.01"/><path data-motion="story" opacity="0" d="M6.5 18h11" pathLength="1" stroke-dasharray="1"/></svg>';
   var LOGO = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/><path d="M13 7h8M3 17h8"/></svg>';
 
-  var HIST_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>';
+  var HIST_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline data-motion="clock" points="12 7 12 12 15.5 14"/></svg>';
 
-  var UPDATE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4v6h-6M3 20v-6h6M20.4 9a9 9 0 0 0-15.2-3.6L3 8m18 8-2.2 2.6A9 9 0 0 1 3.6 15"/></svg>';
+  var UPDATE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path data-motion="refresh" d="M21 4v6h-6M3 20v-6h6M20.4 9a9 9 0 0 0-15.2-3.6L3 8m18 8-2.2 2.6A9 9 0 0 1 3.6 15"/></svg>';
 
   var THEME_DAY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19m0-14-1.5 1.5m-11 11L5 19"/></svg>';
   var THEME_NIGHT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z"/></svg>';
@@ -130,14 +131,14 @@
   nav.id = 'suite-nav';
   nav.innerHTML =
     '<div class="s-brand"><span class="s-logo">' + LOGO + '</span><span class="s-namebox"><span class="s-name">Pro Tool <b>Suite</b></span><span class="s-ver" id="suite-ver"></span></span></div>' +
-    '<button class="s-studio-picker" type="button" aria-expanded="false" aria-controls="suite-studio-tabs" aria-label="Choose studio"><span>Studios</span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></button>' +
+    '<button class="s-studio-picker" type="button" aria-expanded="false" aria-controls="suite-studio-tabs" aria-label="Choose studio"><span>Studios</span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path data-motion="picker" d="m6 9 6 6 6-6"/></svg></button>' +
     '<div class="s-tabs" id="suite-studio-tabs" role="group" aria-label="Studios">' +
     '<button class="s-tab" data-target="pixelcut" title="Ctrl+1">' + ICON_PIXELCUT + 'Pixelcut Studio</button>' +
     '<button class="s-tab" data-target="mydesign" title="Ctrl+2">' + ICON_MYDESIGN + 'MyDesigns Studio</button>' +
     '<button class="s-tab" data-target="upscaler" title="Ctrl+3">' + ICON_UPSCALER + 'Upscaler Studio</button>' +
     '<button class="s-tab" data-target="hoodie" title="Ctrl+4">' + ICON_FACEBOOK + 'FB Hoodie Studio</button>' +
     '<button class="s-tab" data-target="mockup" title="Ctrl+5">' + ICON_INSTAGRAM + 'Insta Mockup</button>' +
-    '<button class="s-tab" data-target="story" title="Ctrl+6">' + ICON_INSTAGRAM + 'Story Mockup</button>' +
+    '<button class="s-tab" data-target="story" title="Ctrl+6">' + ICON_STORY + 'Story Mockup</button>' +
     '<button class="s-tab s-upcoming" type="button" disabled>' + ICON_GEMINI + 'Gemini <span>Upcoming</span></button>' +
     '</div><div class="s-spacer"></div>' +
     '<button class="s-theme" type="button" aria-label="Night mode" aria-pressed="false" title="Switch Day / Night" disabled><span class="s-theme-icon" aria-hidden="true"></span><span class="s-theme-label">Day</span><span class="s-theme-track" aria-hidden="true"></span></button>' +
@@ -361,6 +362,58 @@
     }
   });
 
+  const iconMotion = {
+    'scissor-top': ['rotate(-22deg)', '12px 12px'],
+    'scissor-bottom': ['rotate(22deg)', '12px 12px'],
+    pen: ['rotate(-12deg) translate(1px, -1px)', '6px 6px'],
+    expand: ['translate(2px, -2px)'],
+    feed: ['translateY(-2px)'],
+    shutter: ['scale(.48)', '12px 12px'],
+    flash: [{ opacity: .15 }],
+    clock: ['rotate(-40deg)', '12px 12px'],
+    refresh: ['rotate(360deg)', '12px 12px'],
+    picker: ['translateY(2px)']
+  };
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const iconAnimations = new WeakMap();
+  const runningIconAnimations = new Set();
+
+  function playIconMotion(event) {
+    if (reduceMotion.matches || event.pointerType === 'touch') return;
+    const button = event.target.closest?.('button:not(:disabled)');
+    if (!button || button.contains(event.relatedTarget)) return;
+    if (event.type === 'focusin' && !button.matches(':focus-visible')) return;
+
+    for (const part of button.querySelectorAll('[data-motion]')) {
+      const motion = part.dataset.motion;
+      const [movement, origin = '0 0'] = iconMotion[motion] || [];
+      const neutral = { transform: 'none', transformOrigin: origin, opacity: 1 };
+      const peak = typeof movement === 'string'
+        ? { ...neutral, transform: movement }
+        : { ...neutral, ...movement };
+      const frames = motion === 'story' ? [
+        { opacity: 0, strokeDashoffset: 1 },
+        { opacity: 1, strokeDashoffset: 0, offset: .75 },
+        { opacity: 0, strokeDashoffset: 0 }
+      ]
+        : motion === 'refresh' ? [neutral, peak]
+        : [neutral, { ...peak, offset: .47 }, neutral];
+      iconAnimations.get(part)?.cancel();
+      const animation = part.animate(frames, { duration: motion === 'story' ? 550 : 440, easing: 'ease-in-out' });
+      iconAnimations.set(part, animation);
+      runningIconAnimations.add(animation);
+      const cleanup = () => runningIconAnimations.delete(animation);
+      animation.onfinish = cleanup;
+      animation.oncancel = cleanup;
+    }
+  }
+
+  nav.addEventListener('pointerover', playIconMotion);
+  nav.addEventListener('focusin', playIconMotion);
+  reduceMotion.addEventListener('change', event => {
+    if (event.matches) runningIconAnimations.forEach(animation => animation.cancel());
+  });
+
   var iconMotions = [
     [/paste|clipboard/, 'translateY(2px) scale(.95)'],
     [/send|forward/, 'translate(2px,-2px)'],
@@ -374,17 +427,16 @@
     [/back|previous/, 'translateX(-3px)'],
     [/next|open/, 'translateX(3px)']
   ];
-  var reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  var iconAnimations = new WeakMap();
+  var actionIconAnimations = new WeakMap();
   document.addEventListener('pointerover', function (event) {
     if (reduceMotion.matches || event.pointerType === 'touch') return;
     var button = event.target.closest?.('button:not(:disabled), [role="button"]:not([aria-disabled="true"])');
-    if (!button || button.contains(event.relatedTarget)) return;
+    if (!button || nav.contains(button) || button.contains(event.relatedTarget)) return;
     var label = (button.getAttribute('aria-label') || button.title || button.textContent || button.id).trim().toLowerCase();
     var motion = iconMotions.find(([pattern]) => pattern.test(label))?.[1] || 'scale(1.12)';
     button.querySelectorAll('svg').forEach(function (icon) {
-      iconAnimations.get(icon)?.cancel();
-      iconAnimations.set(icon, icon.animate([
+      actionIconAnimations.get(icon)?.cancel();
+      actionIconAnimations.set(icon, icon.animate([
         { transform: 'none' }, { transform: motion, offset: .44 }, { transform: 'none' }
       ], { duration: 1000, easing: 'ease-in-out' }));
     });
