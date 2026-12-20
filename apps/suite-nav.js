@@ -378,13 +378,94 @@
   const iconAnimations = new WeakMap();
   const runningIconAnimations = new Set();
 
+  function animateIcon(part, frames, duration = 440) {
+    iconAnimations.get(part)?.cancel();
+    const animation = part.animate(frames, { duration, easing: 'ease-in-out' });
+    iconAnimations.set(part, animation);
+    runningIconAnimations.add(animation);
+    const cleanup = () => runningIconAnimations.delete(animation);
+    animation.onfinish = cleanup;
+    animation.oncancel = cleanup;
+  }
+
+  const controlSelector = 'button, a[href], summary, [role="button"], [role="tab"]';
+  const iconSelector = 'svg, [data-icon], i[class], .icon, .material-icons, .material-symbols-outlined';
+  const actionMotions = [
+    [/\b(theme|night|day|dark|light)\b/, 'rotate(-30deg)'],
+    [/\b(refresh|reload|retry|reset)\b|check.*update/, 'rotate(360deg)', 'full'],
+    [/\b(history|recent|stats)\b/, 'rotate(-32deg)'],
+    [/\b(clear|delete|trash)\b/, 'rotate(-15deg) translateY(-1px)'],
+    [/\b(close|remove|dismiss)\b/, 'rotate(25deg) scale(.78)'],
+    [/\b(stop|pause|cancel)\b/, 'scale(.68)'],
+    [/\b(save|download|export|install)\b/, 'translateY(3px)'],
+    [/\b(paste|clipboard)\b/, 'translateY(2px) scale(.9)'],
+    [/\b(send|forward|external|website)\b/, 'translate(3px,-2px)'],
+    [/\b(preview|view|gallery|search|zoom)\b/, 'scale(1.23)'],
+    [/\b(settings|tolerance|quality)\b/, 'rotate(35deg)'],
+    [/\b(open|folder|output)\b/, 'perspective(24px) rotateX(-22deg) translateY(-1px)'],
+    [/\b(choose|select|pick|upload|template|designs)\b/, 'translateY(-3px)'],
+    [/\b(start|run|play|generate|process)\b/, 'translateX(3px)'],
+    [/\b(upscale|expand|maximize)\b/, 'translate(2px,-2px) scale(1.13)'],
+    [/\b(back|previous|left)\b/, 'translateX(-3px)'],
+    [/\b(next|right)\b/, 'translateX(3px)'],
+    [/\b(batch|stack|copy)\b/, 'translate(2px,-2px)'],
+    [/\b(ai|sparkles|magic)\b/, 'rotate(22deg) scale(1.19)'],
+    [/\b(failure|failed|error|warning)\b/, 'rotate(-12deg)'],
+    [/\b(apply|done|complete|completed|check)\b/, 'translate(1px,-2px) scale(1.13)']
+  ];
+
+  function animateActionIcon(icon, label) {
+    const rule = actionMotions.find(([pattern]) => pattern.test(label));
+    const transform = rule?.[1] || 'scale(1.15)';
+    // Animate the relevant mark on familiar compound glyphs when available.
+    let parts = [];
+    if (icon.matches('svg')) {
+      if (/\b(remove|close|clear|reset)\b/.test(label)) parts = [...icon.querySelectorAll(':scope > line')];
+      else if (/\bhistory\b/.test(label)) parts = [...icon.querySelectorAll(':scope > polyline')];
+      else if (/\b(preview|search|zoom)\b/.test(label)) parts = [...icon.querySelectorAll(':scope > circle')];
+      else if (/\b(start|run|play|generate|process)\b/.test(label)) parts = [...icon.querySelectorAll(':scope > polygon')];
+      else if (/\btheme\b/.test(label)) parts = [...icon.querySelectorAll(':scope > path')];
+    }
+    for (const part of parts.length ? parts : [icon]) {
+      const neutral = { transform: 'none', transformOrigin: 'center', transformBox: 'view-box', opacity: 1 };
+      const peak = { ...neutral, transform };
+      const frames = rule?.[2] === 'full' ? [neutral, peak] : [neutral, { ...peak, offset: .46 }, neutral];
+      animateIcon(part, frames);
+    }
+  }
+
+  function findIcons(control) {
+    const icons = [...control.querySelectorAll(iconSelector)].filter(icon => !icon.parentElement.closest(iconSelector));
+    if (icons.length) return icons;
+    // Some controls use a text glyph for the icon, including thumbnail removal.
+    if (!control.childElementCount && /^[×✕✖✗✘✚+✓✔☰←→‹›↻⟳…]$/u.test(control.textContent.trim())) {
+      const glyph = document.createElement('span');
+      glyph.textContent = control.textContent.trim();
+      glyph.className = 'icon';
+      glyph.style.display = 'inline-block';
+      control.replaceChildren(glyph);
+      return [glyph];
+    }
+    return [];
+  }
+
   function playIconMotion(event) {
     if (reduceMotion.matches || event.pointerType === 'touch') return;
-    const button = event.target.closest?.('button:not(:disabled)');
-    if (!button || button.contains(event.relatedTarget)) return;
-    if (event.type === 'focusin' && !button.matches(':focus-visible')) return;
+    const control = event.target.closest?.(controlSelector);
+    if (control?.matches(':disabled, [aria-disabled="true"]')) return;
+    const target = control || event.target.closest?.(iconSelector);
+    if (!target || target.contains(event.relatedTarget)) return;
+    if (event.type === 'focusin' && !target.matches(':focus-visible')) return;
 
-    for (const part of button.querySelectorAll('[data-motion]')) {
+    const label = [
+      target.dataset.action, target.id, target.getAttribute('aria-label'), target.title,
+      target.classList?.contains('s-theme') ? 'theme' : '', control?.textContent.trim().slice(0, 100)
+    ].filter(Boolean).join(' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_]+/g, ' ').toLowerCase();
+
+    for (const icon of control ? findIcons(control) : [target]) {
+      if (!icon.querySelector('[data-motion]')) animateActionIcon(icon, label);
+    }
+    for (const part of control?.querySelectorAll('[data-motion]') || []) {
       const motion = part.dataset.motion;
       const [movement, origin = '0 0'] = iconMotion[motion] || [];
       const neutral = { transform: 'none', transformOrigin: origin, opacity: 1 };
@@ -398,48 +479,14 @@
       ]
         : motion === 'refresh' ? [neutral, peak]
         : [neutral, { ...peak, offset: .47 }, neutral];
-      iconAnimations.get(part)?.cancel();
-      const animation = part.animate(frames, { duration: motion === 'story' ? 550 : 440, easing: 'ease-in-out' });
-      iconAnimations.set(part, animation);
-      runningIconAnimations.add(animation);
-      const cleanup = () => runningIconAnimations.delete(animation);
-      animation.onfinish = cleanup;
-      animation.oncancel = cleanup;
+      animateIcon(part, frames, motion === 'story' ? 550 : 440);
     }
   }
 
-  nav.addEventListener('pointerover', playIconMotion);
-  nav.addEventListener('focusin', playIconMotion);
+  document.addEventListener('pointerover', playIconMotion);
+  document.addEventListener('focusin', playIconMotion);
   reduceMotion.addEventListener('change', event => {
     if (event.matches) runningIconAnimations.forEach(animation => animation.cancel());
-  });
-
-  var iconMotions = [
-    [/paste|clipboard/, 'translateY(2px) scale(.95)'],
-    [/send|forward/, 'translate(2px,-2px)'],
-    [/history|recent/, 'rotate(-19deg)'],
-    [/update|refresh|reset|retry/, 'rotate(30deg)'],
-    [/stop|pause|clear|delete|remove/, 'scale(.88)'],
-    [/download|save|export/, 'translateY(3px)'],
-    [/select|choose|pick|upload|drop/, 'translateY(-3px) scale(1.06)'],
-    [/start|play|upscale/, 'translateX(2px) scale(1.08)'],
-    [/night|theme|day/, 'rotate(17deg) scale(1.08)'],
-    [/back|previous/, 'translateX(-3px)'],
-    [/next|open/, 'translateX(3px)']
-  ];
-  var actionIconAnimations = new WeakMap();
-  document.addEventListener('pointerover', function (event) {
-    if (reduceMotion.matches || event.pointerType === 'touch') return;
-    var button = event.target.closest?.('button:not(:disabled), [role="button"]:not([aria-disabled="true"])');
-    if (!button || nav.contains(button) || button.contains(event.relatedTarget)) return;
-    var label = (button.getAttribute('aria-label') || button.title || button.textContent || button.id).trim().toLowerCase();
-    var motion = iconMotions.find(([pattern]) => pattern.test(label))?.[1] || 'scale(1.12)';
-    button.querySelectorAll('svg').forEach(function (icon) {
-      actionIconAnimations.get(icon)?.cancel();
-      actionIconAnimations.set(icon, icon.animate([
-        { transform: 'none' }, { transform: motion, offset: .44 }, { transform: 'none' }
-      ], { duration: 1000, easing: 'ease-in-out' }));
-    });
   });
 
   window.api?.onSuiteDrop?.(items => {
