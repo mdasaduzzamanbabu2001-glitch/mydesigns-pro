@@ -377,13 +377,39 @@
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const iconAnimations = new WeakMap();
   const runningIconAnimations = new Set();
+  const hoverAnimations = new Set();
+  let hoveredTarget = null;
 
-  function animateIcon(part, frames, duration = 440) {
+  function stopHoverMotion() {
+    hoveredTarget = null;
+    for (const animation of hoverAnimations) animation.cancel();
+    hoverAnimations.clear();
+  }
+
+  function animateIcon(part, frames, repeat, duration = 440) {
     iconAnimations.get(part)?.cancel();
-    const animation = part.animate(frames, { duration, easing: 'ease-in-out' });
+    if (repeat) {
+      // Leave the glyph at rest briefly before the next gesture.
+      const end = frames[frames.length - 1];
+      frames = frames.map((frame, index) => ({
+        ...frame,
+        offset: (frame.offset ?? index / (frames.length - 1)) * .72,
+        easing: 'ease-in-out'
+      }));
+      frames.push({ ...end, offset: 1 });
+    }
+    const animation = part.animate(frames, {
+      duration: repeat ? Math.round(duration / .72) : duration,
+      iterations: repeat ? Infinity : 1,
+      easing: repeat ? 'linear' : 'ease-in-out'
+    });
     iconAnimations.set(part, animation);
     runningIconAnimations.add(animation);
-    const cleanup = () => runningIconAnimations.delete(animation);
+    if (repeat) hoverAnimations.add(animation);
+    const cleanup = () => {
+      runningIconAnimations.delete(animation);
+      hoverAnimations.delete(animation);
+    };
     animation.onfinish = cleanup;
     animation.oncancel = cleanup;
   }
@@ -414,7 +440,7 @@
     [/\b(apply|done|complete|completed|check)\b/, 'translate(1px,-2px) scale(1.13)']
   ];
 
-  function animateActionIcon(icon, label) {
+  function animateActionIcon(icon, label, repeat) {
     const rule = actionMotions.find(([pattern]) => pattern.test(label));
     const transform = rule?.[1] || 'scale(1.15)';
     // Animate the relevant mark on familiar compound glyphs when available.
@@ -430,42 +456,57 @@
       const neutral = { transform: 'none', transformOrigin: 'center', transformBox: 'view-box', opacity: 1 };
       const peak = { ...neutral, transform };
       const frames = rule?.[2] === 'full' ? [neutral, peak] : [neutral, { ...peak, offset: .46 }, neutral];
-      animateIcon(part, frames);
+      animateIcon(part, frames, repeat);
     }
   }
 
-  function findIcons(control) {
-    const icons = [...control.querySelectorAll(iconSelector)].filter(icon => !icon.parentElement.closest(iconSelector));
-    if (icons.length) return icons;
-    // Some controls use a text glyph for the icon, including thumbnail removal.
-    if (!control.childElementCount && /^[×✕✖✗✘✚+✓✔☰←→‹›↻⟳…]$/u.test(control.textContent.trim())) {
-      const glyph = document.createElement('span');
-      glyph.textContent = control.textContent.trim();
-      glyph.className = 'icon';
-      glyph.style.display = 'inline-block';
-      control.replaceChildren(glyph);
-      return [glyph];
-    }
-    return [];
+  function motionTarget(element) {
+    return element.closest?.(controlSelector) || element.closest?.(iconSelector);
   }
 
   function playIconMotion(event) {
     if (reduceMotion.matches || event.pointerType === 'touch') return;
-    const control = event.target.closest?.(controlSelector);
-    if (control?.matches(':disabled, [aria-disabled="true"]')) return;
-    const target = control || event.target.closest?.(iconSelector);
-    if (!target || target.contains(event.relatedTarget)) return;
-    if (event.type === 'focusin' && !target.matches(':focus-visible')) return;
+    const target = motionTarget(event.target);
+    if (!target || target.matches(':disabled, [aria-disabled="true"]')) return;
+    if (target.contains(event.relatedTarget)) return;
+
+    const repeat = event.type === 'pointerover';
+    if (repeat) {
+      if (hoveredTarget === target) return;
+      stopHoverMotion();
+    } else if (hoveredTarget === target || !target.matches(':focus-visible')) {
+      return;
+    }
+
+    const control = target.matches(controlSelector) ? target : null;
+    const icons = control
+      ? [...control.querySelectorAll(iconSelector)].filter(icon => !icon.parentElement.closest(iconSelector))
+      : [target];
+    const parts = control?.querySelectorAll('[data-motion]') || [];
+    const textIcon = control && !control.childElementCount &&
+      /^[×✕✖✗✘✚+✓✔☰←→‹›↻⟳…]$/u.test(control.textContent.trim());
+    if (!icons.length && !parts.length && !textIcon) return;
+    if (repeat) hoveredTarget = target;
 
     const label = [
       target.dataset.action, target.id, target.getAttribute('aria-label'), target.title,
       target.classList?.contains('s-theme') ? 'theme' : '', control?.textContent.trim().slice(0, 100)
     ].filter(Boolean).join(' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_]+/g, ' ').toLowerCase();
 
-    for (const icon of control ? findIcons(control) : [target]) {
-      if (!icon.querySelector('[data-motion]')) animateActionIcon(icon, label);
+    for (const icon of icons) {
+      if (!icon.querySelector('[data-motion]')) animateActionIcon(icon, label, repeat);
     }
-    for (const part of control?.querySelectorAll('[data-motion]') || []) {
+    if (textIcon) {
+      // Animate the glyph's color directly without wrapping or replacing its text.
+      const restingColor = getComputedStyle(control).color;
+      const highlight = document.documentElement.dataset.theme === 'day' ? '#096bb6' : '#65c7ff';
+      animateIcon(control, [
+        { color: restingColor },
+        { color: highlight, offset: .46 },
+        { color: restingColor }
+      ], repeat);
+    }
+    for (const part of parts) {
       const motion = part.dataset.motion;
       const [movement, origin = '0 0'] = iconMotion[motion] || [];
       const neutral = { transform: 'none', transformOrigin: origin, opacity: 1 };
@@ -479,14 +520,25 @@
       ]
         : motion === 'refresh' ? [neutral, peak]
         : [neutral, { ...peak, offset: .47 }, neutral];
-      animateIcon(part, frames, motion === 'story' ? 550 : 440);
+      animateIcon(part, frames, repeat, motion === 'story' ? 550 : 440);
     }
   }
 
   document.addEventListener('pointerover', playIconMotion);
   document.addEventListener('focusin', playIconMotion);
+  document.addEventListener('pointerout', event => {
+    if (hoveredTarget?.contains(event.target) && !hoveredTarget.contains(event.relatedTarget)) stopHoverMotion();
+  });
+  document.addEventListener('pointercancel', stopHoverMotion);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopHoverMotion();
+  });
+  window.addEventListener('blur', stopHoverMotion);
   reduceMotion.addEventListener('change', event => {
-    if (event.matches) runningIconAnimations.forEach(animation => animation.cancel());
+    if (event.matches) {
+      stopHoverMotion();
+      runningIconAnimations.forEach(animation => animation.cancel());
+    }
   });
 
   window.api?.onSuiteDrop?.(items => {
