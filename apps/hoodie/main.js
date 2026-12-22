@@ -1,14 +1,14 @@
 'use strict';
 
 const { BrowserWindow, dialog, ipcMain, shell } = require('electron');
-const { spawn } = require('node:child_process');
+const { execFile, spawn } = require('node:child_process');
 const { createReadStream } = require('node:fs');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { createInterface } = require('node:readline');
 const { trackMockups } = require('../task-notifications');
-const { mockupThumbnail, removeMockupDesign } = require('../mockup-thumbnail');
+const { removeMockupDesign } = require('../mockup-thumbnail');
 const { importDesignBatch, startDesignBatch } = require('../import-design-batch');
 
 const directory = path.join(os.homedir(), '.protoolsuite-hoodie-admin');
@@ -25,6 +25,7 @@ const paths = {
     stop: ['POST', '/api/stop'],
     reset: ['POST', '/api/reset']
 };
+const tones = ['white', 'black', 'grey'];
 const imageExtensions = ['png', 'jpg', 'jpeg', 'webp', 'tif', 'tiff', 'bmp'];
 let win;
 let generation = 0;
@@ -94,7 +95,7 @@ function requireWindow(session) {
 
 async function upload(action, tone, session) {
     const template = action === 'template';
-    if (!template && !['white', 'black', 'grey'].includes(tone)) throw new Error('Unknown hoodie colour.');
+    if (!template && !tones.includes(tone)) throw new Error('Unknown hoodie colour.');
     const result = await dialog.showOpenDialog(win, {
         properties: template ? ['openFile'] : ['openFile', 'multiSelections'],
         filters: [{ name: template ? 'PSD template' : 'Design images', extensions: template ? ['psd'] : imageExtensions }]
@@ -136,7 +137,7 @@ async function operate(action, value, session) {
         const state = await callWorker(paths.state);
         requireWindow(session);
         if (state.running) throw new Error('Wait for the current mockup batch to finish.');
-        await removeMockupDesign(designs, ['white', 'black', 'grey'], imageExtensions, value);
+        await removeMockupDesign(designs, tones, imageExtensions, value);
         return callWorker(paths.state);
     }
     if (action === 'generate') return startDesignBatch(designs, () => {
@@ -170,12 +171,55 @@ async function operate(action, value, session) {
     return callWorker(paths[action]);
 }
 
+// Decode images in a separate process so large PNGs cannot block Electron's main thread.
+const previewProgram = [
+    'import sys',
+    'from PIL import Image, ImageOps',
+    'size = int(sys.argv[2])',
+    'with Image.open(sys.argv[1]) as source:',
+    '    source.draft(None, (size, size))',
+    '    image = ImageOps.exif_transpose(source)',
+    '    if image.mode not in ("RGB", "RGBA"):',
+    '        image = image.convert("RGBA")',
+    '    image.thumbnail((size, size), Image.Resampling.LANCZOS)',
+    '    image.save(sys.stdout.buffer, format="PNG", compress_level=1)',
+].join('\n');
+
+const thumbnailTasks = new Set();
+
+async function loadPreview(request, size) {
+    const { tone, name } = request || {};
+    if (!tones.includes(tone) || typeof name !== 'string' ||
+        name !== path.basename(name) || /[\\/:]/.test(name) ||
+        !imageExtensions.includes(path.extname(name).slice(1).toLowerCase())) return null;
+    const file = path.join(designs, tone, name);
+    const session = generation;
+    try {
+        if (!(await fs.lstat(file)).isFile() || session !== generation) return null;
+        const activeForSize = [...thumbnailTasks].filter(task => task.size === size).length;
+        if (activeForSize >= (size === 160 ? 2 : 1)) return null;
+        return await new Promise(resolve => {
+            const child = execFile(python, ['-I', '-c', previewProgram, file, String(size)], {
+                encoding: 'buffer', maxBuffer: 8 * 1024 * 1024, timeout: 20000, windowsHide: true
+            }, (error, bytes) => {
+                thumbnailTasks.delete(task);
+                resolve(!error && session === generation && bytes.length
+                    ? 'data:image/png;base64,' + bytes.toString('base64') : null);
+            });
+            const task = { child, size };
+            thumbnailTasks.add(task);
+        });
+    } catch (_) {
+        return null;
+    }
+}
+
 ipcMain.handle('hoodie:request', async (event, action, value) => {
     if (!win || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame) {
         throw new Error('Invalid FB Hoodie Studio window.');
     }
-    if (action === 'thumbnail') return mockupThumbnail(designs, ['white', 'black', 'grey'], imageExtensions, value);
-    if (action === 'preview') return mockupThumbnail(designs, ['white', 'black', 'grey'], imageExtensions, value, 1200);
+    if (action === 'thumbnail') return loadPreview(value, 160);
+    if (action === 'preview') return loadPreview(value, 1200);
     if (action === 'engineStatus') return { ready: await engineReady() };
     const session = generation;
     if (!worker && !await engineReady()) throw new Error('Run SETUP-HOODIE.bat to install the engine.');
@@ -219,6 +263,8 @@ function createWindow({ background = false } = {}) {
 
 function cleanup() {
     generation++;
+    for (const { child } of thumbnailTasks) child.kill();
+    thumbnailTasks.clear();
     stopWorker(new Error('FB Hoodie Studio closed.'));
 }
 

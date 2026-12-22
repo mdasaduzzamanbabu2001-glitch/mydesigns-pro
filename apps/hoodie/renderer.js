@@ -29,14 +29,14 @@ function controls() {
     tools.querySelector('[data-action="stop"]').hidden = !running;
 }
 
-function showState(data, refreshPreviews = false) {
+function showState(data, refreshedTone) {
     running = data.running;
     byId('quality').value = data.quality;
     byId('trim').checked = data.trim;
     byId('output-path').textContent = data.output_dir || 'Choose where to save the JPG mockups.';
     for (const card of tools.querySelectorAll('[data-tone]')) {
         const names = data[card.dataset.tone];
-        renderMockupPreviews(card.querySelector('ul'), names, card.dataset.tone, request, removeDesign, refreshPreviews);
+        renderMockupPreviews(card.querySelector('ul'), names, card.dataset.tone, request, removeDesign, card.dataset.tone === refreshedTone);
     }
     controls();
 }
@@ -58,9 +58,9 @@ async function poll() {
     }), 500);
 }
 
-async function refresh(refreshPreviews = false) {
+async function refresh() {
     const [data, templates] = await Promise.all([request('state'), request('templates')]);
-    showState(data, refreshPreviews);
+    showState(data);
     byId('template-info').textContent = templates[0].msg;
     await poll();
 }
@@ -98,10 +98,15 @@ async function perform(action, value) {
     if (action === 'reset' && !confirm('Clear the selected designs and finished batch history?')) return;
     pending = true;
     controls();
-    message('');
+    message(action === 'designs' ? 'Adding designs…' : '');
     try {
         const result = await request(action, value);
-        await refresh(action === 'designs' && Boolean(result));
+        if (action === 'designs' || action === 'removeDesign') {
+            if (result) showState(result, action === 'designs' ? value : undefined);
+        } else {
+            await refresh();
+        }
+        message('');
     } catch (error) {
         message(error.message, true);
     } finally {
