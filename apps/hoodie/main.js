@@ -9,7 +9,7 @@ const path = require('node:path');
 const { createInterface } = require('node:readline');
 const { trackMockups } = require('../task-notifications');
 const { removeMockupDesign } = require('../mockup-thumbnail');
-const { importDesignBatch, startDesignBatch } = require('../import-design-batch');
+const { importDesignBatch, pasteDesignFromClipboard, startDesignBatch } = require('../import-design-batch');
 
 const directory = path.join(os.homedir(), '.protoolsuite-hoodie-admin');
 const designs = path.join(directory, 'data', 'designs');
@@ -133,6 +133,11 @@ async function upload(action, tone, session) {
 }
 
 async function operate(action, value, session) {
+    if (action === 'pasteDesign') return pasteDesignFromClipboard({
+        window: win, designs, extensions: imageExtensions,
+        assertActive: () => requireWindow(session),
+        readState: () => callWorker(paths.state),
+    });
     if (action === 'removeDesign') {
         const state = await callWorker(paths.state);
         requireWindow(session);

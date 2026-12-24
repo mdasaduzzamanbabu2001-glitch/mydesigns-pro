@@ -9,7 +9,7 @@ const path = require('node:path');
 const { createInterface } = require('node:readline');
 const { trackMockups } = require('../task-notifications');
 const { mockupThumbnail, removeMockupDesign } = require('../mockup-thumbnail');
-const { importDesignBatch, startDesignBatch } = require('../import-design-batch');
+const { importDesignBatch, pasteDesignFromClipboard, startDesignBatch } = require('../import-design-batch');
 
 const directory = path.join(os.homedir(), '.protoolsuite-mockup');
 const designs = path.join(directory, 'data', 'designs');
@@ -26,7 +26,7 @@ const paths = {
     stop: ['POST', '/api/stop'],
     reset: ['POST', '/api/reset']
 };
-const tones = ['white', 'black'];
+const tones = ['white', 'black', 'grey'];
 const slots = ['flat', 'tshirt', 'people'];
 const imageExtensions = ['png', 'jpg', 'jpeg', 'webp', 'tif', 'tiff', 'bmp'];
 let win;
@@ -135,6 +135,11 @@ async function upload(action, tone, session) {
 }
 
 async function operate(action, value, session) {
+    if (action === 'pasteDesign') return pasteDesignFromClipboard({
+        window: win, designs, extensions: imageExtensions,
+        assertActive: () => requireWindow(session),
+        readState: () => callWorker(paths.state),
+    });
     if (action === 'removeDesign') {
         const state = await callWorker(paths.state);
         requireWindow(session);

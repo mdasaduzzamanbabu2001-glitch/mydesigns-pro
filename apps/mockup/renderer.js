@@ -105,7 +105,11 @@ async function perform(action, value) {
     message('');
     try {
         const result = await request(action, value);
-        await refresh(action === 'designs' && Boolean(result));
+        if (action === 'pasteDesign') {
+            if (result) showState(result);
+        } else {
+            await refresh(action === 'designs' && Boolean(result));
+        }
     } catch (error) {
         message(error.message, true);
     } finally {
@@ -120,6 +124,14 @@ for (const button of tools.querySelectorAll('[data-action]')) {
 for (const select of tools.querySelectorAll('[data-variant]')) {
     select.addEventListener('change', () => perform('choice', { tone: select.closest('[data-tone]').dataset.tone, value: select.value }));
 }
+document.addEventListener('keydown', event => {
+    if (event.defaultPrevented || event.repeat || !(event.ctrlKey || event.metaKey) ||
+        event.altKey || event.shiftKey || event.key.toLowerCase() !== 'v' ||
+        event.target.closest?.('input, textarea, select, [contenteditable="true"]') ||
+        document.querySelector('dialog[open]') || !ready || pending || running) return;
+    event.preventDefault();
+    perform('pasteDesign');
+});
 byId('settings').addEventListener('submit', event => {
     event.preventDefault();
     perform('settings', { quality: Number(byId('quality').value), trim: byId('trim').checked });

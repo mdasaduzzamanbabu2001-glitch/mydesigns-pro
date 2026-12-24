@@ -3,6 +3,8 @@
 const { createReadStream, createWriteStream } = require('node:fs');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const os = require('node:os');
+const { randomUUID } = require('node:crypto');
 const { Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 
@@ -96,4 +98,42 @@ async function importDesignBatch({ files, designs, tone, extensions, assertActiv
     }
 }
 
-module.exports = { importDesignBatch, startDesignBatch };
+async function pasteDesignFromClipboard({ window, designs, extensions, assertActive, readState }) {
+    const { clipboard, dialog } = require('electron');
+    const image = clipboard.readImage();
+    if (image.isEmpty()) throw new Error('Copy an image before using Paste Design.');
+
+    const state = await readState();
+    assertActive();
+    if (state.running) throw new Error('Wait for the current mockup batch to finish.');
+    const { response } = await dialog.showMessageBox(window, {
+        type: 'question',
+        title: 'Paste Design',
+        message: 'Which colour should receive the pasted design?',
+        detail: Array.isArray(state.grey) ? undefined : 'Grey requires a Grey-enabled studio engine and PSD.',
+        buttons: ['Black', 'White', 'Grey', 'Cancel'],
+        defaultId: 0,
+        cancelId: 3,
+        noLink: true,
+    });
+    assertActive();
+    const tone = ['black', 'white', 'grey'][response];
+    if (!tone) return null;
+    if (!Array.isArray(state[tone])) {
+        throw new Error('This studio engine does not support ' + tone + ' designs.');
+    }
+    const png = image.toPNG();
+    if (png.length > LIMIT) throw limitError();
+    const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'studio-paste-'));
+    try {
+        const file = path.join(temporary, 'Pasted design ' + randomUUID().slice(0, 8) + '.png');
+        await fs.writeFile(file, png);
+        await importDesignBatch({ files: [file], designs, tone, extensions, assertActive });
+        assertActive();
+        return await readState();
+    } finally {
+        await fs.rm(temporary, { recursive: true, force: true }).catch(() => {});
+    }
+}
+
+module.exports = { importDesignBatch, pasteDesignFromClipboard, startDesignBatch };

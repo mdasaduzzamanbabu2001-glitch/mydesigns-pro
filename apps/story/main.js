@@ -9,7 +9,7 @@ const path = require('node:path');
 const { createInterface } = require('node:readline');
 const { trackMockups } = require('../task-notifications');
 const { mockupThumbnail, removeMockupDesign } = require('../mockup-thumbnail');
-const { importDesignBatch, startDesignBatch } = require('../import-design-batch');
+const { importDesignBatch, pasteDesignFromClipboard, startDesignBatch } = require('../import-design-batch');
 
 const directory = path.join(os.homedir(), '.protoolsuite-story');
 const designs = path.join(directory, 'data', 'designs');
@@ -94,7 +94,7 @@ function requireWindow(session) {
 
 async function upload(action, tone, session) {
     const template = action === 'template';
-    if (!template && !['white', 'black'].includes(tone)) throw new Error('Unknown Story Mockup colour.');
+    if (!template && !['white', 'black', 'grey'].includes(tone)) throw new Error('Unknown Story Mockup colour.');
     const result = await dialog.showOpenDialog(win, {
         properties: template ? ['openFile'] : ['openFile', 'multiSelections'],
         filters: [{ name: template ? 'PSD template' : 'Design images', extensions: template ? ['psd'] : imageExtensions }]
@@ -132,11 +132,16 @@ async function upload(action, tone, session) {
 }
 
 async function operate(action, value, session) {
+    if (action === 'pasteDesign') return pasteDesignFromClipboard({
+        window: win, designs, extensions: imageExtensions,
+        assertActive: () => requireWindow(session),
+        readState: () => callWorker(paths.state),
+    });
     if (action === 'removeDesign') {
         const state = await callWorker(paths.state);
         requireWindow(session);
         if (state.running) throw new Error('Wait for the current mockup batch to finish.');
-        await removeMockupDesign(designs, ['white', 'black'], imageExtensions, value);
+        await removeMockupDesign(designs, ['white', 'black', 'grey'], imageExtensions, value);
         return callWorker(paths.state);
     }
     if (action === 'generate') return startDesignBatch(designs, () => {
@@ -174,8 +179,8 @@ ipcMain.handle('story:request', async (event, action, value) => {
     if (!win || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame) {
         throw new Error('Invalid Story Mockup window.');
     }
-    if (action === 'thumbnail') return mockupThumbnail(designs, ['white', 'black'], imageExtensions, value);
-    if (action === 'preview') return mockupThumbnail(designs, ['white', 'black'], imageExtensions, value, 1200);
+    if (action === 'thumbnail') return mockupThumbnail(designs, ['white', 'black', 'grey'], imageExtensions, value);
+    if (action === 'preview') return mockupThumbnail(designs, ['white', 'black', 'grey'], imageExtensions, value, 1200);
     if (action === 'engineStatus') return { ready: await engineReady() };
     const session = generation;
     if (!worker && !await engineReady()) throw new Error('Run SETUP-STORY.bat to install the engine.');
