@@ -111,7 +111,10 @@ async function perform(action, value) {
             await refresh(action === 'designs' && Boolean(result));
         }
     } catch (error) {
-        message(error.message, true);
+        const detail = action === 'pasteDesign'
+            ? error.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')
+            : error.message;
+        message(detail, true);
     } finally {
         pending = false;
         controls();

@@ -110,7 +110,10 @@ async function perform(action, value) {
         }
         message('');
     } catch (error) {
-        message(error.message, true);
+        const detail = action === 'pasteDesign'
+            ? error.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')
+            : error.message;
+        message(detail, true);
     } finally {
         pending = false;
         controls();

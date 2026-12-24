@@ -4,6 +4,8 @@ const { createReadStream, createWriteStream } = require('node:fs');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
 const { randomUUID } = require('node:crypto');
 const { Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
@@ -98,10 +100,38 @@ async function importDesignBatch({ files, designs, tone, extensions, assertActiv
     }
 }
 
+// Explorer copies file paths (CF_HDROP), which Electron's readImage does not return.
+async function windowsClipboardFiles() {
+    if (process.platform !== 'win32') return [];
+    const powershell = path.join(process.env.SystemRoot || 'C:\\Windows',
+        'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    const script = [
+        '$ErrorActionPreference = "Stop"',
+        '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)',
+        'Add-Type -AssemblyName System.Windows.Forms',
+        'ConvertTo-Json -InputObject @([System.Windows.Forms.Clipboard]::GetFileDropList()) -Compress',
+    ].join('; ');
+    try {
+        const { stdout } = await promisify(execFile)(powershell,
+            ['-NoLogo', '-NoProfile', '-NonInteractive', '-STA', '-Command', script],
+            { windowsHide: true, timeout: 8000, maxBuffer: 1024 * 1024, encoding: 'utf8' });
+        const files = JSON.parse(stdout);
+        return Array.isArray(files) ? files.filter(file =>
+            typeof file === 'string' && path.win32.isAbsolute(file) && !file.includes('\0')) : [];
+    } catch (_) {
+        return [];
+    }
+}
+
 async function pasteDesignFromClipboard({ window, designs, extensions, assertActive, readState }) {
     const { clipboard, dialog } = require('electron');
     const image = clipboard.readImage();
-    if (image.isEmpty()) throw new Error('Copy an image before using Paste Design.');
+    const clipboardFiles = image.isEmpty() ? await windowsClipboardFiles() : [];
+    const files = clipboardFiles.filter(file => extensions.includes(path.extname(file).slice(1).toLowerCase()));
+    assertActive();
+    if (image.isEmpty() && !files.length) {
+        throw new Error('Copy an image or a supported image file, then click Paste Design.');
+    }
 
     const state = await readState();
     assertActive();
@@ -121,6 +151,11 @@ async function pasteDesignFromClipboard({ window, designs, extensions, assertAct
     if (!tone) return null;
     if (!Array.isArray(state[tone])) {
         throw new Error('This studio engine does not support ' + tone + ' designs.');
+    }
+    if (files.length) {
+        await importDesignBatch({ files, designs, tone, extensions, assertActive });
+        assertActive();
+        return readState();
     }
     const png = image.toPNG();
     if (png.length > LIMIT) throw limitError();
