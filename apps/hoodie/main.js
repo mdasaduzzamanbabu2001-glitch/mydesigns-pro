@@ -134,7 +134,7 @@ async function upload(action, tone, session) {
 
 async function operate(action, value, session) {
     if (action === 'pasteDesign') return pasteDesignFromClipboard({
-        window: win, designs, extensions: imageExtensions,
+        tone: value, designs, extensions: imageExtensions,
         assertActive: () => requireWindow(session),
         readState: () => callWorker(paths.state),
     });

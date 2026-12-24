@@ -123,8 +123,9 @@ async function windowsClipboardFiles() {
     }
 }
 
-async function pasteDesignFromClipboard({ window, designs, extensions, assertActive, readState }) {
-    const { clipboard, dialog } = require('electron');
+async function pasteDesignFromClipboard({ tone, designs, extensions, assertActive, readState }) {
+    if (!['white', 'black', 'grey'].includes(tone)) throw new Error('Select a design colour first.');
+    const { clipboard } = require('electron');
     const image = clipboard.readImage();
     const clipboardFiles = image.isEmpty() ? await windowsClipboardFiles() : [];
     const files = clipboardFiles.filter(file => extensions.includes(path.extname(file).slice(1).toLowerCase()));
@@ -136,19 +137,6 @@ async function pasteDesignFromClipboard({ window, designs, extensions, assertAct
     const state = await readState();
     assertActive();
     if (state.running) throw new Error('Wait for the current mockup batch to finish.');
-    const { response } = await dialog.showMessageBox(window, {
-        type: 'question',
-        title: 'Paste Design',
-        message: 'Which colour should receive the pasted design?',
-        detail: Array.isArray(state.grey) ? undefined : 'Grey requires a Grey-enabled studio engine and PSD.',
-        buttons: ['Black', 'White', 'Grey', 'Cancel'],
-        defaultId: 0,
-        cancelId: 3,
-        noLink: true,
-    });
-    assertActive();
-    const tone = ['black', 'white', 'grey'][response];
-    if (!tone) return null;
     if (!Array.isArray(state[tone])) {
         throw new Error('This studio engine does not support ' + tone + ' designs.');
     }

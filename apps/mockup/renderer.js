@@ -9,6 +9,27 @@ let ready = false;
 let running = false;
 let pending = false;
 let timer;
+let pasteTone = null;
+const pasteButton = tools.querySelector('[data-action="pasteDesign"]');
+
+function selectPasteTarget(panel) {
+    pasteTone = panel?.dataset.tone ?? null;
+    for (const card of tools.querySelectorAll('[data-tone]')) {
+        card.classList.toggle('paste-target', card === panel);
+    }
+    pasteButton.textContent = pasteTone
+        ? 'Paste into ' + pasteTone.charAt(0).toUpperCase() + pasteTone.slice(1)
+        : 'Paste Design';
+}
+
+function pasteIntoSelected() {
+    if (!ready || pending || running) return;
+    if (!pasteTone) {
+        message('Click a colour section first, then paste your design.');
+        return;
+    }
+    return perform('pasteDesign', pasteTone);
+}
 
 function message(text, error = false) {
     status.textContent = text;
@@ -106,7 +127,7 @@ async function perform(action, value) {
     try {
         const result = await request(action, value);
         if (action === 'pasteDesign') {
-            if (result) showState(result);
+            if (result) showState(result, true);
         } else {
             await refresh(action === 'designs' && Boolean(result));
         }
@@ -122,10 +143,24 @@ async function perform(action, value) {
 }
 
 for (const button of tools.querySelectorAll('[data-action]')) {
-    button.addEventListener('click', () => perform(button.dataset.action, button.dataset.value));
+    button.addEventListener('click', () => {
+        if (button === pasteButton) return pasteIntoSelected();
+        return perform(button.dataset.action, button.dataset.value);
+    });
 }
 for (const select of tools.querySelectorAll('[data-variant]')) {
     select.addEventListener('change', () => perform('choice', { tone: select.closest('[data-tone]').dataset.tone, value: select.value }));
+}
+for (const card of tools.querySelectorAll('[data-tone]')) {
+    card.tabIndex = 0;
+    card.addEventListener('click', () => {
+        if (!card.hidden && ready && !pending && !running) selectPasteTarget(card);
+    }, true);
+    card.addEventListener('keydown', event => {
+        if (event.target !== card || !['Enter', ' '].includes(event.key) || !ready || pending || running) return;
+        event.preventDefault();
+        selectPasteTarget(card);
+    });
 }
 document.addEventListener('keydown', event => {
     if (event.defaultPrevented || event.repeat || !(event.ctrlKey || event.metaKey) ||
@@ -133,7 +168,7 @@ document.addEventListener('keydown', event => {
         event.target.closest?.('input, textarea, select, [contenteditable="true"]') ||
         document.querySelector('dialog[open]') || !ready || pending || running) return;
     event.preventDefault();
-    perform('pasteDesign');
+    pasteIntoSelected();
 });
 byId('settings').addEventListener('submit', event => {
     event.preventDefault();
